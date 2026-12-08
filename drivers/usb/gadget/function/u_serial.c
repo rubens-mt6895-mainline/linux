@@ -1089,7 +1089,23 @@ static int gs_console_init(struct gs_port *port)
 	strscpy(cons->console.name, "ttyGS");
 	cons->console.write = gs_console_write;
 	cons->console.device = gs_console_device;
-	cons->console.flags = CON_PRINTBUFFER;
+	/*
+	 * RUBENS: no CON_PRINTBUFFER.
+	 *
+	 * The gadget console is registered while the USB link is still being
+	 * enumerated, so CON_PRINTBUFFER would replay the whole printk ring
+	 * into the freshly attached host on every re-enumeration.  On this
+	 * device that replay looped the log back into the kernel and stalled
+	 * the boot (this is why console=ttyGS0 used to be left out of the
+	 * rubens cmdline).
+	 *
+	 * Without the flag the console only carries messages printed after it
+	 * was registered, which is exactly what a boot log needs: the early
+	 * part is covered by the earlycon on the real UART and by the
+	 * log_store mirror (rubens-marker-writer) that LK restores into
+	 * expdb on the next boot.
+	 */
+	cons->console.flags = 0;
 	cons->console.index = port->port_num;
 
 	INIT_WORK(&cons->work, gs_console_work);

@@ -42,10 +42,24 @@
 		 * printk.devkmsg=on: /dev/kmsg writes default to a 10-per-5s
 		 * ratelimit that was silently dropping cinit's bursty GPT/diag
 		 * output (also patched in kernel/printk/printk.c default).
-		 * NOTE: console=ttyGS0 is DELIBERATELY absent — its CON_PRINTBUFFER
-		 * console kept replaying the whole ring (USB re-enumeration),
-		 * looping the log and stalling boot. The cinit shell still works
-		 * (it writes directly to /dev/ttyGS0, no console param needed).
+		 * console=ttyGS0: the USB gadget serial console (CONFIG_U_SERIAL_CONSOLE).
+		 * This board has no UART header, so the USB-C data line is the only
+		 * way to watch the kernel log: plug the phone into the host and read
+		 * the CDC-ACM device (Linux /dev/ttyACM0, Windows a COM port) at
+		 * 115200 8N1.
+		 *
+		 * It used to be deliberately absent because the gadget console
+		 * registered with CON_PRINTBUFFER and replayed the whole printk
+		 * ring into the host on every USB re-enumeration, which looped the
+		 * log and stalled the boot.  That flag is now cleared in
+		 * drivers/usb/gadget/function/u_serial.c, so the console only
+		 * carries messages printed after registration.
+		 *
+		 * The early part of the log (before the gadget enumerates) is
+		 * covered by earlycon on the real UART and, for a boot that dies
+		 * before any console exists, by the log_store mirror
+		 * (rubens-marker-writer) that LK restores into expdb on the next
+		 * boot.
 		 */
 		/*
 		 * deferred_probe_timeout=0: the deferred-probe timeout path
@@ -56,7 +70,7 @@
 		 * disabling it is the fix (same workaround the rubens-clean branch
 		 * carries).
 		 */
-		bootargs = "earlycon=mtk8250,0x11001000,115200n8 8250.nr_uarts=4 clk_ignore_unused console=tty0 console=ttyS0,115200n8 printk.devkmsg=on deferred_probe_timeout=0 root=/dev/sdc83 rootwait rw";
+		bootargs = "earlycon=mtk8250,0x11001000,115200n8 8250.nr_uarts=4 clk_ignore_unused console=tty0 console=ttyS0,115200n8 console=ttyGS0,115200n8 printk.devkmsg=on deferred_probe_timeout=0 root=/dev/sdc83 rootwait rw";
 		/*
 		 * LK injects this tag into its FDT; our embedded-DTB override would
 		 * lose it. Values dumped from the working Android device:
