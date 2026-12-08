@@ -193,3 +193,7 @@ sphinx_*/
 
 # bc language scripts (not LLVM bitcode)
 !kernel/time/timeconst.bc
+
+# 打包产物（boot.img 等），不入库
+boot*.img
+*.img
