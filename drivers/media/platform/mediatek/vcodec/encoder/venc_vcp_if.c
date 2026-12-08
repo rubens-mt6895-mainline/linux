@@ -35,7 +35,7 @@ MODULE_PARM_DESC(max_pending,
  * was derived from; they were found by scanning the space on hardware and
  * checking the decoded pixels of a known pattern.
  *
- * Measured on an xaga by encoding a red/green/blue block pattern plus a
+ * Measured on an rubens by encoding a red/green/blue block pattern plus a
  * grey ramp and decoding it back to RGB. The scan feeds one byte order at
  * a time and reads which order the firmware interprets, because the codes
  * are only meaningful relative to what was written:
@@ -77,7 +77,7 @@ MODULE_PARM_DESC(rgb_xbgr_yuv_fmt,
 
 /* The firmware pairs packed RGB input with its "WeChat" capture scenario in
  * the vendor sources (eVEncDrvSetParam scenario WeChat, and the RGB format
- * check lives in the same special-parameter block). Measured on an xaga,
+ * check lives in the same special-parameter block). Measured on an rubens,
  * that scenario is NOT required for the RGB path: scenario 0 already encodes
  * the pattern correctly (verified red/green/blue and a grey ramp). The knob
  * is kept for experiments only; leave it at zero.
@@ -410,7 +410,7 @@ err:
 	return ret;
 }
 
-/* The shipped xaga image consumes the common firmware level enum, not the
+/* The shipped rubens image consumes the common firmware level enum, not the
  * interleaved HEVC-only enum in the released vendor driver. Keep the wire
  * values explicit: H.264-only entries leave holes between HEVC levels.
  */

@@ -433,7 +433,7 @@ void mtk_vcp_vdec_hw_free(struct mtk_vcp_vdec_hw *hw, u32 type, struct mtk_vcp_m
 	mem->cpu = NULL;
 }
 
-/* MT6895 xaga vendor mtk_vcodec_dec_hw_break(): request MISC break,
+/* MT6895 rubens vendor mtk_vcodec_dec_hw_break(): request MISC break,
  * wait for both idle bits (and UFO when enabled), then pulse VLD reset.
  * Unlike the vendor timeout path, never reset or release DMA on timeout.
  * Firmware must be offline so no callback can restart an engine mid-reset.

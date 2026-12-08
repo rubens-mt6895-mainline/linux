@@ -532,7 +532,7 @@ static int session_teardown(struct vdec_ctx *c)
 	VCPDBG("teardown: init=%d boot=%d orphan=%d\n", c->initialized,
 	       c->booted, c->orphan);
 	/* Before sequence parsing, service2 has no frame queue. Sending its
-	 * null FRAME_BUFFER flush at that point crashes xaga firmware. Stop
+	 * null FRAME_BUFFER flush at that point crashes rubens firmware. Stop
 	 * the VCP and use the reset cleanup path for such partial sessions.
 	 */
 	if (c->initialized && c->booted && c->header)

@@ -87,7 +87,7 @@ unsigned int xiaomi_do_single_lsc(struct EEPROM_DRV_FD_DATA *pdata,
 		unsigned int start_addr, unsigned int block_size, unsigned int *pGetSensorCalData);
 unsigned int xiaomi_do_2a_gain(struct EEPROM_DRV_FD_DATA *pdata,
 		unsigned int start_addr, unsigned int block_size, unsigned int *pGetSensorCalData);
-#if defined(XAGA_CAM) || defined(PEARL_CAM)
+#if defined(RUBENS_CAM) || defined(PEARL_CAM)
 unsigned int xiaomi_do_2a_gain_else(struct EEPROM_DRV_FD_DATA *pdata,
 		unsigned int start_addr, unsigned int block_size, unsigned int *pGetSensorCalData);
 #endif

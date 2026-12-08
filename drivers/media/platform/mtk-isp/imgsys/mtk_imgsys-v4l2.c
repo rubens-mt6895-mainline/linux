@@ -437,8 +437,8 @@ static void mtk_imgsys_vb2_buf_queue(struct vb2_buffer *vb)
 	struct mtk_imgsys_pipe *pipe = vb2_get_drv_priv(vb->vb2_queue);
 	int buf_count;
 
-	/* XAGA trace: did userspace queue a DIP buffer? */
-	pr_info("XAGA-IMG buf_queue node=%s port=%u fmt=0x%x pipe=%s req=%d\n",
+	/* RUBENS trace: did userspace queue a DIP buffer? */
+	pr_info("RUBENS-IMG buf_queue node=%s port=%u fmt=0x%x pipe=%s req=%d\n",
 		node->desc->name, node->desc->dma_port,
 		node->vdev_fmt.fmt.pix_mp.pixelformat ? node->vdev_fmt.fmt.pix_mp.pixelformat
 						      : node->vdev_fmt.fmt.meta.dataformat,
@@ -584,8 +584,8 @@ static int mtk_imgsys_vb2_start_streaming(struct vb2_queue *vq,
 	struct mtk_imgsys_video_device *node = mtk_imgsys_vbq_to_node(vq);
 	int ret;
 
-	/* XAGA trace: userspace started this DIP queue with N buffers queued */
-	pr_info("XAGA-IMG start_streaming node=%s count=%u\n",
+	/* RUBENS trace: userspace started this DIP queue with N buffers queued */
+	pr_info("RUBENS-IMG start_streaming node=%s count=%u\n",
 		node->desc->name, count);
 
 	if (!pipe->nodes_streaming) {
@@ -1670,7 +1670,7 @@ static int mtkdip_ioc_add_iova(struct v4l2_subdev *subdev, void *arg)
 		dma_addr = sg_dma_address(sgt->sgl);
 
 		/*
-		 * XAGA: the vendor HAL addresses engine DMA with physical
+		 * RUBENS: the vendor HAL addresses engine DMA with physical
 		 * addresses (they fall inside the display CMA region), which the
 		 * stock kernel can do because it maps these buffers 1:1 in the
 		 * M4U.  Map them at their physical address here as well, so the
@@ -1679,7 +1679,7 @@ static int mtkdip_ioc_add_iova(struct v4l2_subdev *subdev, void *arg)
 		 */
 
 		/*
-		 * XAGA: record the physical range of the buffer so the packet
+		 * RUBENS: record the physical range of the buffer so the packet
 		 * parser's addresses can be checked against what the HAL
 		 * actually registered (a value that matches nothing here is a
 		 * stale address, not a mapping problem).
@@ -1695,18 +1695,18 @@ static int mtkdip_ioc_add_iova(struct v4l2_subdev *subdev, void *arg)
 					first = sg_phys(sg);
 				total += sg->length;
 			}
-			pr_info("XAGA-REGBUF fd=%d pa=0x%llx size=0x%zx nents=%d iova=0x%llx\n",
+			pr_info("RUBENS-REGBUF fd=%d pa=0x%llx size=0x%zx nents=%d iova=0x%llx\n",
 				kfd[i], (u64)first, total, sgt->nents,
 				(u64)dma_addr);
 		}
 
 		/*
-		 * XAGA: what userspace considers a DIP buffer, and the IOVA the
+		 * RUBENS: what userspace considers a DIP buffer, and the IOVA the
 		 * kernel actually assigned to it.  Comparing this against the
 		 * addresses the engine is told to fetch from is how we catch a
 		 * disagreement between the vendor HAL's memory layout and ours.
 		 */
-		pr_info("XAGA-ADDIOVA u=%d/%d fd=%d size=0x%llx iova=0x%llx\n",
+		pr_info("RUBENS-ADDIOVA u=%d/%d fd=%d size=0x%llx iova=0x%llx\n",
 			i, fd_tbl->fd_num, kfd[i], (u64)dmabuf->size, (u64)dma_addr);
 
 		fd_iova = vzalloc(sizeof(*fd_iova));
@@ -1861,8 +1861,8 @@ long mtk_imgsys_subdev_ioctl(struct v4l2_subdev *subdev, unsigned int cmd,
 								void *arg)
 {
 
-	/* XAGA trace: every imgsys subdev ioctl the HAL issues */
-	pr_info("XAGA-IMG ioctl cmd=0x%x\n", cmd);
+	/* RUBENS trace: every imgsys subdev ioctl the HAL issues */
+	pr_info("RUBENS-IMG ioctl cmd=0x%x\n", cmd);
 
 	switch (cmd) {
 	case MTKDIP_IOC_ADD_KVA:
@@ -2000,8 +2000,8 @@ static void mtk_imgsys_vb2_request_queue(struct media_request *req)
 	struct mtk_imgsys_pipe *pipe = imgsys_req->imgsys_pipe;
 	unsigned long flag;
 
-	/* XAGA trace: did userspace queue a DIP media request? */
-	pr_info("XAGA-IMG req_queue pipe=%s singdev=%d desc=%d ctrlmeta=%p sigdevn=%p\n",
+	/* RUBENS trace: did userspace queue a DIP media request? */
+	pr_info("RUBENS-IMG req_queue pipe=%s singdev=%d desc=%d ctrlmeta=%p sigdevn=%p\n",
 		pipe->desc->name, is_singledev_mode(imgsys_req),
 		is_desc_mode(imgsys_req) ? 1 : 0,
 		imgsys_req->buf_map[MTK_IMGSYS_VIDEO_NODE_CTRLMETA_OUT],
@@ -2029,8 +2029,8 @@ int mtk_imgsys_v4l2_fh_open(struct file *filp)
 {
 	struct mtk_imgsys_user *user;
 
-	/* XAGA trace: did userspace open a DIP video node? */
-	pr_info("XAGA-IMG fh_open %s\n", current->comm);
+	/* RUBENS trace: did userspace open a DIP video node? */
+	pr_info("RUBENS-IMG fh_open %s\n", current->comm);
 	struct mtk_imgsys_pipe *pipe = video_drvdata(filp);
 	//struct mtk_imgsys_video_device *node = mtk_imgsys_file_to_node(filp);
 	struct mtk_imgsys_dev *imgsys_dev = pipe->imgsys_dev;
@@ -2156,7 +2156,7 @@ static int mtk_imgsys_video_device_v4l2_register(struct mtk_imgsys_pipe *pipe,
 	snprintf(vdev->name, sizeof(vdev->name), "%s %s", pipe->desc->name,
 		 node->desc->name);
 	/*
-	 * XAGA: the vendor kernel's media_entity.name was a 32-byte array, so
+	 * RUBENS: the vendor kernel's media_entity.name was a 32-byte array, so
 	 * any name longer than that was stored truncated to 31 characters.  The
 	 * userspace imgsys HAL (libimgsys_v4l2.so) compares the names it reads
 	 * from the media device against compile-time constants that are
@@ -2616,7 +2616,7 @@ static int __maybe_unused mtk_imgsys_pm_suspend(struct device *dev)
 	struct mtk_imgsys_dev *imgsys_dev = dev_get_drvdata(dev);
 	int ret, num;
 
-	/* XAGA: must exceed CMDQ_TIMEOUT_DEFAULT (1000 ms); see
+	/* RUBENS: must exceed CMDQ_TIMEOUT_DEFAULT (1000 ms); see
 	 * mtk_imgsys_hw_flush_pipe_jobs().
 	 */
 	ret = wait_event_timeout

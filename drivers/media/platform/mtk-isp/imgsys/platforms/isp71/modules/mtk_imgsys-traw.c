@@ -832,7 +832,7 @@ void imgsys_traw_debug_dump(struct mtk_imgsys_dev *imgsys_dev,
 	pr_info("%s: +\n", __func__);
 
 	/*
-	 * XAGA: one-shot.
+	 * RUBENS: one-shot.
 	 *
 	 * This dump emits ~100 pr_info lines per call - the register sweeps
 	 * below plus one line per debug command in dump_dma/dump_cq/drzh2n/

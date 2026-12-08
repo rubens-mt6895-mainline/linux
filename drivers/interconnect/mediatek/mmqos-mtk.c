@@ -629,7 +629,7 @@ int mtk_mmqos_probe(struct platform_device *pdev)
 				pr_notice("comm(%d) pdev is null\n",
 					  MASK_8(node->id));
 			/*
-			 * XAGA: never devm_regulator_get() on
+			 * RUBENS: never devm_regulator_get() on
 			 * comm_node->comm_dev.
 			 *
 			 * That device is the mediatek,smi-common platform

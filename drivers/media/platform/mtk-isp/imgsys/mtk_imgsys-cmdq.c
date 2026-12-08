@@ -62,19 +62,19 @@ static u32 is_sec_task_create;
 #endif
 static struct imgsys_event_history event_hist[IMGSYS_CMDQ_SYNC_POOL_NUM];
 
-/* XAGA: devices whose IOMMU domains the packet parser consults */
-static struct device *xaga_sys_dev;
-static struct device *xaga_scp_dev;
+/* RUBENS: devices whose IOMMU domains the packet parser consults */
+static struct device *rubens_sys_dev;
+static struct device *rubens_scp_dev;
 
 void imgsys_cmdq_init(struct mtk_imgsys_dev *imgsys_dev, const int nr_imgsys_dev)
 {
 	struct device *dev = imgsys_dev->dev;
 	u32 idx = 0;
 
-	/* XAGA: the packet parser needs the IOMMU domain to tell a mapped IOVA
+	/* RUBENS: the packet parser needs the IOMMU domain to tell a mapped IOVA
 	 * from a physical address that would fault or hit another buffer. */
-	xaga_sys_dev = imgsys_dev->dev;
-	xaga_scp_dev = imgsys_dev->scp_pdev ? &imgsys_dev->scp_pdev->dev : NULL;
+	rubens_sys_dev = imgsys_dev->dev;
+	rubens_scp_dev = imgsys_dev->scp_pdev ? &imgsys_dev->scp_pdev->dev : NULL;
 
 	pr_info("%s: +, dev(0x%x), num(%d)\n", __func__, dev, nr_imgsys_dev);
 
@@ -555,7 +555,7 @@ void imgsys_cmdq_task_cb(struct cmdq_cb_data data)
 
 	cb_param = (struct mtk_imgsys_cb_param *)data.data;
 	cb_param->err = data.err;
-	/* XAGA: PQDIP_A state when the GCE reports the task (completion or HW event timeout) */
+	/* RUBENS: PQDIP_A state when the GCE reports the task (completion or HW event timeout) */
 	{
 		char ptag[48];
 
@@ -990,7 +990,7 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 				}
 
 				/*
-				 * XAGA: is the region the userspace PQDIP driver puts its CQ/TDR in
+				 * RUBENS: is the region the userspace PQDIP driver puts its CQ/TDR in
 				 * (the HCP reserve, CQ at +0x1E00000) actually mapped in the IMGSYS
 				 * IOMMU domain?  The vendor maps its working buffer with
 				 * dma_map_page_attrs(imgsys_dev->dev, ...); our port substitutes the
@@ -1004,7 +1004,7 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 						(u64)imgsys_dev->working_buf_mem_isp_daddr;
 
 					dev_info(imgsys_dev->dev,
-						 "XAGA-PQDIPMAP dom=%p isp_base=0x%llx size=0x%zx "
+						 "RUBENS-PQDIPMAP dom=%p isp_base=0x%llx size=0x%zx "
 						 "base_pa=0x%llx cq1e_pa=0x%llx tdr1c_pa=0x%llx\n",
 						 xdom, xbase,
 						 (size_t)imgsys_dev->working_buf_mem_size,
@@ -1012,7 +1012,7 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 						 (u64)(xdom ? iommu_iova_to_phys(xdom, xbase + 0x1E00000ULL) : 0),
 						 (u64)(xdom ? iommu_iova_to_phys(xdom, xbase + 0x1C00000ULL) : 0));
 					/*
-					 * XAGA: whose command stream does the engine actually
+					 * RUBENS: whose command stream does the engine actually
 					 * read?  The vendor PQDIP userspace driver places its
 					 * CQ/TDR at fixed offsets inside the HCP pool (CQ at
 					 * +0x1E00000, TDR at +0x1C00000 from the pool base).
@@ -1031,7 +1031,7 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 
 						cqcall++;
 						/*
-						 * XAGA: dump at increasing milestones, not just
+						 * RUBENS: dump at increasing milestones, not just
 						 * at stream-on, so we can see whether userspace
 						 * ever writes a command stream - and where.  The
 						 * engine fetches its CQ from inside the pool
@@ -1046,7 +1046,7 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 							const u32 *p;
 
 							dev_info(imgsys_dev->dev,
-								 "XAGA-CQDUMP[%u] pool_va=%p cq_va=%p tdr_va=%p cq_dma=0x%llx tdr_dma=0x%llx pool_size=0x%x\n",
+								 "RUBENS-CQDUMP[%u] pool_va=%p cq_va=%p tdr_va=%p cq_dma=0x%llx tdr_dma=0x%llx pool_size=0x%x\n",
 								 cqcall,
 								 wva, cqa, tda,
 								 (u64)isp71_get_reserve_mem_dma(PQDIP_MEM_C_ID),
@@ -1055,23 +1055,23 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 							if (wva) {
 								p = (const u32 *)((char *)wva + 0x1E00000);
 								dev_info(imgsys_dev->dev,
-									 "XAGA-CQDUMP @pool+0x1E00000: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+									 "RUBENS-CQDUMP @pool+0x1E00000: %08x %08x %08x %08x %08x %08x %08x %08x\n",
 									 p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
 								p = (const u32 *)((char *)wva + 0x1C00000);
 								dev_info(imgsys_dev->dev,
-									 "XAGA-CQDUMP @pool+0x1C00000: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+									 "RUBENS-CQDUMP @pool+0x1C00000: %08x %08x %08x %08x %08x %08x %08x %08x\n",
 									 p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
 							}
 							if (cqa) {
 								p = (const u32 *)cqa;
 								dev_info(imgsys_dev->dev,
-									 "XAGA-CQDUMP @realCQ: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+									 "RUBENS-CQDUMP @realCQ: %08x %08x %08x %08x %08x %08x %08x %08x\n",
 									 p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
 							}
 							if (tda) {
 								p = (const u32 *)tda;
 								dev_info(imgsys_dev->dev,
-									 "XAGA-CQDUMP @realTDR: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+									 "RUBENS-CQDUMP @realTDR: %08x %08x %08x %08x %08x %08x %08x %08x\n",
 									 p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
 							}
 						}
@@ -1104,7 +1104,7 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 							if (!d)
 								continue;
 							dev_info(imgsys_dev->dev,
-								 "XAGA-PQDIPRSV id=%u dma=0x%llx size=0x%llx pa=0x%llx\n",
+								 "RUBENS-PQDIPRSV id=%u dma=0x%llx size=0x%llx pa=0x%llx\n",
 								 ids[ii], (u64)d, (u64)szz,
 								 (u64)(xdom ? iommu_iova_to_phys(xdom, (u64)d) : 0));
 						}
@@ -1123,16 +1123,16 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 								holes++;
 								if (holes <= 24)
 									dev_info(imgsys_dev->dev,
-										 "XAGA-PQDIPMAP hole iova=0x%llx\n", a);
+										 "RUBENS-PQDIPMAP hole iova=0x%llx\n", a);
 							}
 						}
 						dev_info(imgsys_dev->dev,
-							 "XAGA-PQDIPMAP sweep lo=0x%llx hi=0x%llx slots=%d holes=%d\n",
+							 "RUBENS-PQDIPMAP sweep lo=0x%llx hi=0x%llx slots=%d holes=%d\n",
 							 lo, hi, tot, holes);
 					}
 				}
 
-				/* XAGA: PQDIP_A state just before the start write enters the GCE */
+				/* RUBENS: PQDIP_A state just before the start write enters the GCE */
 				{
 					char ptag[48];
 
@@ -1155,7 +1155,7 @@ int imgsys_cmdq_sendtask(struct mtk_imgsys_dev *imgsys_dev,
 
 				ret_flush = cmdq_pkt_flush_async(pkt, imgsys_cmdq_task_cb,
 								(void *)cb_param);
-				/* XAGA: the packet is in flight now - watch the done bit for 30 ms */
+				/* RUBENS: the packet is in flight now - watch the done bit for 30 ms */
 				imgsys_debug_probe_pqdip_poll(imgsys_dev,
 							     "post-flush", 30000, 50);
 				IMGSYS_SYSTRACE_END();
@@ -1213,7 +1213,7 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 				"%s: WRITE with addr(0x%08lx) value(0x%08x) mask(0x%08x)\n",
 				__func__, cmd->u.address, cmd->u.value, cmd->u.mask);
 			/*
-			 * XAGA: the packet is composed by userspace and the kernel writes it
+			 * RUBENS: the packet is composed by userspace and the kernel writes it
 			 * verbatim.  A value that looks like a 32-bit physical address (and is
 			 * not the small-I/O register value the module blocks use) means an
 			 * engine is about to be pointed at raw RAM - the failure mode that
@@ -1221,11 +1221,11 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 			 * flag anything in the physical-looking range.
 			 */
 			{
-				static int xaga_wr;
-				if (xaga_wr < 48) {
-					xaga_wr++;
-					pr_info("XAGA-GCEPKT w[%d] addr=0x%08lx val=0x%08x mask=0x%08x\n",
-						xaga_wr, cmd->u.address, cmd->u.value, cmd->u.mask);
+				static int rubens_wr;
+				if (rubens_wr < 48) {
+					rubens_wr++;
+					pr_info("RUBENS-GCEPKT w[%d] addr=0x%08lx val=0x%08x mask=0x%08x\n",
+						rubens_wr, cmd->u.address, cmd->u.value, cmd->u.mask);
 				}
 				/* Only address-shaped values matter: module registers carry
 				 * bitfields like 0x80402010 / 0xdc020b22, while a DMA base is
@@ -1234,7 +1234,7 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 				if ((u64)cmd->u.value >= 0x40000000ULL &&
 				    (u64)cmd->u.value < 0x100000000ULL) {
 					/*
-					 * XAGA: a page-aligned 32-bit value written to a
+					 * RUBENS: a page-aligned 32-bit value written to a
 					 * DMA base register is only a problem if it is not
 					 * a mapped IOVA in the domain of the engine that
 					 * consumes it.  Resolve it in both candidate
@@ -1246,16 +1246,16 @@ int imgsys_cmdq_parser(struct swfrm_info_t *frm_info, struct cmdq_pkt *pkt,
 					 *   unmapped -> the engine's access faults and
 					 *               the pipeline stalls.
 					 */
-					struct iommu_domain *d_sys = xaga_sys_dev ?
-						iommu_get_domain_for_dev(xaga_sys_dev) : NULL;
-					struct iommu_domain *d_me = xaga_scp_dev ?
-						iommu_get_domain_for_dev(xaga_scp_dev) : NULL;
+					struct iommu_domain *d_sys = rubens_sys_dev ?
+						iommu_get_domain_for_dev(rubens_sys_dev) : NULL;
+					struct iommu_domain *d_me = rubens_scp_dev ?
+						iommu_get_domain_for_dev(rubens_scp_dev) : NULL;
 					u64 pa_sys = d_sys ? (u64)iommu_iova_to_phys(d_sys,
 							(dma_addr_t)cmd->u.value) : 0;
 					u64 pa_me = d_me ? (u64)iommu_iova_to_phys(d_me,
 							(dma_addr_t)cmd->u.value) : 0;
 
-					pr_warn("XAGA-GCEPKT-PA! addr=0x%08lx val=0x%08x mask=0x%08x sys=%s(pa=0x%llx) scp=%s(pa=0x%llx)\n",
+					pr_warn("RUBENS-GCEPKT-PA! addr=0x%08lx val=0x%08x mask=0x%08x sys=%s(pa=0x%llx) scp=%s(pa=0x%llx)\n",
 						cmd->u.address, cmd->u.value, cmd->u.mask,
 						d_sys ? (pa_sys ? "MAPPED" : "unmapped") : "nodom",
 						pa_sys,

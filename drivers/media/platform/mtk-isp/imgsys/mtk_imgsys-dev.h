@@ -665,7 +665,7 @@ void mtk_imgsys_sd_desc_map_iova(struct mtk_imgsys_request *req);
 bool is_batch_mode(struct mtk_imgsys_request *req);
 #endif
 
-/* XAGA: map a buffer at its own physical address too (see .c) */
+/* RUBENS: map a buffer at its own physical address too (see .c) */
 
 void mtk_imgsys_put_dma_buf(struct dma_buf *dma_buf,
 				struct dma_buf_attachment *attach,

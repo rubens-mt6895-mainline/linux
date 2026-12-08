@@ -1185,22 +1185,11 @@ uint32_t wlanAdapterStart(IN struct ADAPTER *prAdapter,
 			u4Status = WLAN_STATUS_FAILURE;
 			eFailReason = DRIVER_OWN_FAIL;
 			glSetRstReason(RST_WIFI_ON_DRV_OWN_FAIL);
-			/*
-			 * SER L0 only in the reset flow (driver already up).
-			 * During a probe (!bAtResetFlow) the asynchronous SER
-			 * teardown races the unwinding wlanProbe and frees the
-			 * adapter under it: the oops kills mtk_wland_thread
-			 * and every later power-on retry can only time out.
-			 * A probe failure unwinds on its own, the caller powers
-			 * the chip off, and the power-on retry starts clean.
-			 */
-			if (bAtResetFlow) {
 #if (CFG_SUPPORT_CONNINFRA == 0)
-				GL_RESET_TRIGGER(prAdapter, RST_FLAG_CHIP_RESET);
+			GL_RESET_TRIGGER(prAdapter, RST_FLAG_CHIP_RESET);
 #else
-				GL_RESET_TRIGGER(prAdapter, RST_FLAG_WF_RESET);
+			GL_RESET_TRIGGER(prAdapter, RST_FLAG_WF_RESET);
 #endif
-			}
 			break;
 		}
 
@@ -1264,22 +1253,11 @@ uint32_t wlanAdapterStart(IN struct ADAPTER *prAdapter,
 		if (u4Status != WLAN_STATUS_SUCCESS) {
 			eFailReason = RAM_CODE_DOWNLOAD_FAIL;
 			glSetRstReason(RST_FW_DL_FAIL);
-			/*
-			 * SER L0 only in the reset flow (driver already up).
-			 * During a probe (!bAtResetFlow) the asynchronous SER
-			 * teardown races the unwinding wlanProbe and frees the
-			 * adapter under it: the oops kills mtk_wland_thread
-			 * and every later power-on retry can only time out.
-			 * A probe failure unwinds on its own, the caller powers
-			 * the chip off, and the power-on retry starts clean.
-			 */
-			if (bAtResetFlow) {
 #if (CFG_SUPPORT_CONNINFRA == 0)
-				GL_RESET_TRIGGER(prAdapter, RST_FLAG_CHIP_RESET);
+			GL_RESET_TRIGGER(prAdapter, RST_FLAG_CHIP_RESET);
 #else
-				GL_RESET_TRIGGER(prAdapter, RST_FLAG_WF_RESET);
+			GL_RESET_TRIGGER(prAdapter, RST_FLAG_WF_RESET);
 #endif
-			}
 			break;
 		}
 #endif
@@ -1423,19 +1401,6 @@ uint32_t wlanAdapterStart(IN struct ADAPTER *prAdapter,
 		}
 #endif
 	} else {
-		/*
-		 * DRIVER_OWN_FAIL and RAM_CODE_DOWNLOAD_FAIL above already
-		 * triggered the SER L0 flow.  glResetTrigger() waits for the
-		 * core dump, and the asynchronous reset path frees the adapter
-		 * meanwhile (vmalloc memory is unmapped at once).  Touching
-		 * prAdapter here oopses mtk_wland_thread, after which every
-		 * later power-on retry can only time out.  Leave all cleanup
-		 * to the reset path, exactly like the bAtResetFlow case below
-		 * defers to wlanRemove.
-		 */
-		if (!bAtResetFlow && kalIsResetting())
-			return u4Status;
-
 		prAdapter->u4HifDbgFlag |= DEG_HIF_DEFAULT_DUMP;
 		halPrintHifDbgInfo(prAdapter);
 		DBGLOG(INIT, WARN, "Fail reason: %d\n", eFailReason);
@@ -5307,7 +5272,7 @@ uint32_t wlanLoadManufactureData(IN struct ADAPTER
 	} else
 		prAdapter->fgEnable5GBand = FALSE;
 
-	/* xaga bring-up: force 5G enabled; NVRAM parsing may not enable it on 7.2 */
+	/* rubens bring-up: force 5G enabled; NVRAM parsing may not enable it on 7.2 */
 	prAdapter->fgEnable5GBand = TRUE;
 	DBGLOG(INIT, INFO, "Enable5GBand = %d, Detail = [%d,%d,%d]",
 		prAdapter->fgEnable5GBand,
@@ -8612,16 +8577,10 @@ void wlanCfgSetDebugLevel(IN struct ADAPTER *prAdapter)
 void wlanCfgSetCountryCode(IN struct ADAPTER *prAdapter)
 {
 	int8_t aucValue[WLAN_CFG_VALUE_LEN_MAX];
-	uint32_t u4Status;
-
-	printk(KERN_INFO "XAGA-WIFI wlanCfgSetCountryCode: u2CountryCode=0x%04x\n",
-	       prAdapter->rWifiVar.u2CountryCode);
 
 	/* Apply COUNTRY Config */
-	u4Status = wlanCfgGet(prAdapter, "Country", aucValue, "", 0);
-	printk(KERN_INFO "XAGA-WIFI wlanCfgGet(Country)=%u, val[0]=0x%02x val[1]=0x%02x\n",
-	       u4Status, (uint8_t)aucValue[0], (uint8_t)aucValue[1]);
-	if (u4Status == WLAN_STATUS_SUCCESS) {
+	if (wlanCfgGet(prAdapter, "Country", aucValue, "",
+		       0) == WLAN_STATUS_SUCCESS) {
 		prAdapter->rWifiVar.u2CountryCode =
 			(((uint16_t) aucValue[0]) << 8) |
 			((uint16_t) aucValue[1]);
@@ -8641,27 +8600,6 @@ void wlanCfgSetCountryCode(IN struct ADAPTER *prAdapter)
 		/* Update supported channel list in channel table based on
 		 * current country domain
 		 */
-		wlanUpdateChannelTable(prAdapter->prGlueInfo);
-	} else if (prAdapter->rWifiVar.u2CountryCode != 0) {
-		/* Fallback: use country code from binary NVRAM */
-		int8_t aucCountry[3];
-
-		aucCountry[0] =
-			(prAdapter->rWifiVar.u2CountryCode >> 8) & 0xFF;
-		aucCountry[1] = prAdapter->rWifiVar.u2CountryCode & 0xFF;
-		aucCountry[2] = '\0';
-
-		printk(KERN_INFO "XAGA-WIFI wifi.cfg has no Country, using NVRAM: %c%c (0x%04x)\n",
-		       aucCountry[0], aucCountry[1],
-		       prAdapter->rWifiVar.u2CountryCode);
-
-		if (regd_is_single_sku_en()) {
-			rlmDomainOidSetCountry(prAdapter, aucCountry, 2);
-			return;
-		}
-
-		prAdapter->prDomainInfo = NULL;
-		rlmDomainSendCmd(prAdapter);
 		wlanUpdateChannelTable(prAdapter->prGlueInfo);
 	}
 }

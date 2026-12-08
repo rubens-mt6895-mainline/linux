@@ -6,7 +6,7 @@
 #include <linux/types.h>
 #include <linux/videodev2.h>
 
-/* MT6895 RISC-V VCP vendor ABI, verified against xaga vendor headers. */
+/* MT6895 RISC-V VCP vendor ABI, verified against rubens vendor headers. */
 #define VCP_VDEC_AP_SEND_BASE       0xa000
 #define VCP_VDEC_ACK_BASE           0xb000
 #define VCP_VDEC_VCP_SEND_BASE      0xc000

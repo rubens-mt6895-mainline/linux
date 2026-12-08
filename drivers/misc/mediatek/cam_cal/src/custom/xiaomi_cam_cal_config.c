@@ -128,7 +128,7 @@ unsigned int xiaomi_do_part_number(struct EEPROM_DRV_FD_DATA *pdata,
 
 
 #define AWB_FLAG         0x750
-#if defined(XAGA_CAM) || defined(PEARL_CAM)
+#if defined(RUBENS_CAM) || defined(PEARL_CAM)
 #define AWB_757_FLAG         0x757
 #endif
 #define AF_FLAG          0x27
@@ -289,7 +289,7 @@ unsigned int xiaomi_do_2a_gain(struct EEPROM_DRV_FD_DATA *pdata,
 	return err;
 }
 
-#if defined(XAGA_CAM) || defined(PEARL_CAM)
+#if defined(RUBENS_CAM) || defined(PEARL_CAM)
 unsigned int xiaomi_do_2a_gain_else(struct EEPROM_DRV_FD_DATA *pdata,
 		unsigned int start_addr, unsigned int block_size, unsigned int *pGetSensorCalData)
 {

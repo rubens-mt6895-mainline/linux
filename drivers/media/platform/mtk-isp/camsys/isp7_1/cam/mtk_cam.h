@@ -46,8 +46,8 @@ extern unsigned int p_cqdump;
 
 struct mtk_raw_device;
 /* Arm the ULC statistics DMAs (defined in mtk_cam-raw.c). */
-void xaga_stats_arm(struct mtk_raw_device *dev);
-void xaga_stats_setup(struct mtk_raw_device *dev);
+void rubens_stats_arm(struct mtk_raw_device *dev);
+void rubens_stats_setup(struct mtk_raw_device *dev);
 
 struct device;
 struct mtk_cam_working_buf_entry;
@@ -57,7 +57,7 @@ struct mtk_cam_working_buf_entry;
  * Must be called while the buffer is still queued (defined in mtk_cam-raw.c).
  */
 struct vb2_buffer;
-void xaga_yuv_frame_copy(struct vb2_buffer *vb);
+void rubens_yuv_frame_copy(struct vb2_buffer *vb);
 
 #define MAX_STAGGER_EXP_AMOUNT 3
 
@@ -529,7 +529,7 @@ struct mtk_cam_device {
 	unsigned int num_mraw_drivers;
 
 	/*
-	 * XAGA: expose only the CAMSV path in the media graph (no SENINF->RAW
+	 * RUBENS: expose only the CAMSV path in the media graph (no SENINF->RAW
 	 * or SENINF->MRAW links) and report the media device as "mtk-seninf".
 	 * This lets libcamera's simple pipeline find the CAMSV capture node
 	 * instead of a RAW one.  Opt-in via the "mediatek,camsv-only" DT

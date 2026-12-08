@@ -14,7 +14,7 @@
 #include <linux/dma-buf.h>
 #include <linux/remoteproc.h>
 
-/* mainline xaga: see mtk_cam-pool.c — always take the CCD path. */
+/* mainline rubens: see mtk_cam-pool.c — always take the CCD path. */
 #if 1
 #include <linux/platform_data/mtk_ccd.h>
 #include <linux/rpmsg/mtk_ccd_rpmsg.h>

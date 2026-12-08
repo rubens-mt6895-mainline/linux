@@ -1166,16 +1166,16 @@ EXPORT_SYMBOL(dma_fence_init64);
  * by the &rcu_read_lock and &rcu_read_unlock pair.
  */
 /*
- * XAGA: a driver returning a name string that does not outlive the fence breaks
+ * RUBENS: a driver returning a name string that does not outlive the fence breaks
  * the RCU rule described above.  Userspace (SurfaceFlinger, through
  * SYNC_IOC_FILE_INFO) then dereferences a dangling pointer inside vsnprintf()
  * and the kernel dies with "Unable to handle kernel paging request" in
  * string().  Catch obviously bogus (non-kernel) pointers, report the offending
  * fence once per ops table, and degrade to a constant name.
  */
-#define XAGA_KERNEL_ADDR_MIN	0xffff000000000000UL
+#define RUBENS_KERNEL_ADDR_MIN	0xffff000000000000UL
 
-static const char __rcu *xaga_fence_sanitize_name(struct dma_fence *fence,
+static const char __rcu *rubens_fence_sanitize_name(struct dma_fence *fence,
 						  const struct dma_fence_ops *ops,
 						  const char __rcu *name,
 						  const char *what)
@@ -1184,7 +1184,7 @@ static const char __rcu *xaga_fence_sanitize_name(struct dma_fence *fence,
 	static int nseen;
 	int i;
 
-	if ((unsigned long)name >= XAGA_KERNEL_ADDR_MIN)
+	if ((unsigned long)name >= RUBENS_KERNEL_ADDR_MIN)
 		return name;
 
 	for (i = 0; i < nseen; i++) {
@@ -1214,7 +1214,7 @@ const char __rcu *dma_fence_driver_name(struct dma_fence *fence)
 	 * pointer and ops pointer is only set to NULL on newer implementations.
 	 */
 	if (!dma_fence_test_signaled_flag(fence) && ops)
-		return xaga_fence_sanitize_name(fence, ops,
+		return rubens_fence_sanitize_name(fence, ops,
 				(const char __rcu *)ops->get_driver_name(fence),
 				"driver name");
 	else
@@ -1253,7 +1253,7 @@ const char __rcu *dma_fence_timeline_name(struct dma_fence *fence)
 	 * pointer and ops pointer is only set to NULL on newer implementations.
 	 */
 	if (!dma_fence_test_signaled_flag(fence) && ops)
-		return xaga_fence_sanitize_name(fence, ops,
+		return rubens_fence_sanitize_name(fence, ops,
 				(const char __rcu *)ops->get_timeline_name(fence),
 				"timeline name");
 	else

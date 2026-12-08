@@ -870,7 +870,7 @@ static void mtk_ovl_start(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle)
 		comp->regs_pa + DISP_REG_OVL_GDRDY_PRD,
 		0xFFFFFFFF, 0xFFFFFFFF);
 
-	pr_err("XAGA-STAGE ovl_start: %s dual_pipe=%d EN=0x%08x SRC_CON=0x%08x DATAPATH=0x%08x ROI=0x%08x\n",
+	pr_err("MTK-STAGE ovl_start: %s dual_pipe=%d EN=0x%08x SRC_CON=0x%08x DATAPATH=0x%08x ROI=0x%08x\n",
 	       mtk_dump_comp_str(comp),
 	       (comp->mtk_crtc && comp->mtk_crtc->is_dual_pipe) ? 1 : 0,
 	       readl(comp->regs + DISP_REG_OVL_EN),
@@ -2109,7 +2109,6 @@ static bool compr_l_config_AFBC_V1_2(struct mtk_ddp_comp *comp,
 	unsigned int src_y_end_align, src_y_end_half_align;
 	unsigned int src_h_align, src_h_half_align = 0;
 	unsigned int header_offset, tile_offset;
-	unsigned int header_align;
 	dma_addr_t buf_addr;
 	unsigned int src_buf_tile_num = 0;
 	unsigned int buf_size = 0;
@@ -2195,11 +2194,9 @@ static bool compr_l_config_AFBC_V1_2(struct mtk_ddp_comp *comp,
 	src_buf_tile_num = ALIGN_TO(pitch / Bpp, tile_w) *
 	    ALIGN_TO(vpitch, tile_h);
 	src_buf_tile_num /= (tile_w * tile_h);
-	header_align = (pending->modifier & MTK_FMT_AFBC) ?
-		128 : AFBC_V1_2_HEADER_ALIGN_BYTES;
 	header_offset = ALIGN_TO(
 		src_buf_tile_num * AFBC_V1_2_HEADER_SIZE_PER_TILE_BYTES,
-		header_align);
+		AFBC_V1_2_HEADER_ALIGN_BYTES);
 	buf_addr = addr + header_offset;
 
 	/* calculate for alignment */

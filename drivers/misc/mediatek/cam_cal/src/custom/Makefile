@@ -43,8 +43,8 @@ endif
 ifeq ($(CONFIG_BUILD_PRODUCT_NAME),"rubens")
 BUILD_PROJECT_NAME := rubens
 endif
-ifeq ($(CONFIG_BUILD_PRODUCT_NAME),"xaga")
-BUILD_PROJECT_NAME := xaga
+ifeq ($(CONFIG_BUILD_PRODUCT_NAME),"rubens")
+BUILD_PROJECT_NAME := rubens
 endif
 ifeq ($(CONFIG_BUILD_PRODUCT_NAME),"pearl")
 BUILD_PROJECT_NAME := pearl

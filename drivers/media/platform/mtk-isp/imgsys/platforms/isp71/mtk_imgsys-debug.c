@@ -280,7 +280,7 @@ void imgsys_main_uninit(struct mtk_imgsys_dev *imgsys_dev)
 }
 
 /*
- * XAGA: the register dump of a timed-out job is not safe to run by default.
+ * RUBENS: the register dump of a timed-out job is not safe to run by default.
  *
  * It fires from the CMDQ timeout callback, when the pipeline may already have
  * streamed off, so the modules it walks can be clock- and power-gated.  The
@@ -299,7 +299,7 @@ MODULE_PARM_DESC(imgsys_dump_on_timeout,
 EXPORT_SYMBOL_GPL(imgsys_dump_on_timeout);
 
 /*
- * XAGA: targeted completion probe.
+ * RUBENS: targeted completion probe.
  *
  * The full dump below must stay opt-in (walking gated modules stalls the bus).  This reads
  * ONLY PQDIP_A, and only from points where a job is live - right before the packet is
@@ -312,7 +312,7 @@ EXPORT_SYMBOL_GPL(imgsys_dump_on_timeout);
 static void __iomem *pqdip_a_probe_base;
 
 /*
- * XAGA: catch a transient PQDIP completion.
+ * RUBENS: catch a transient PQDIP completion.
  *
  * The GCE waits for event 179 with a WFE whose result is a single edge; if the engine
  * finished before the GCE reached the wait, the pulse is gone and the WFE times out even
@@ -342,14 +342,14 @@ void imgsys_debug_probe_pqdip_poll(struct mtk_imgsys_dev *imgsys_dev, const char
 		if (now != prev) {
 			t1 = local_clock();
 			dev_info(imgsys_dev->dev,
-				 "XAGA-PQDIPPOLL[%s] +04 %08x -> %08x at %u us after start\n",
+				 "RUBENS-PQDIPPOLL[%s] +04 %08x -> %08x at %u us after start\n",
 				 tag, prev, now,
 				 (unsigned int)((t1 - t0) / 1000));
 			prev = now;
 		}
 	}
 	dev_info(imgsys_dev->dev,
-		 "XAGA-PQDIPPOLL[%s] +04 first=%08x last=%08x (%u samples / %u us)\n",
+		 "RUBENS-PQDIPPOLL[%s] +04 first=%08x last=%08x (%u samples / %u us)\n",
 		 tag, first, prev, n, usec);
 }
 EXPORT_SYMBOL_GPL(imgsys_debug_probe_pqdip_poll);
@@ -361,7 +361,7 @@ void imgsys_debug_probe_pqdip(struct mtk_imgsys_dev *imgsys_dev, const char *tag
 					      REG_MAP_E_PQDIP_A);
 	if (!pqdip_a_probe_base) {
 		dev_info(imgsys_dev->dev,
-			 "XAGA-PQDIP[%s] no register mapping\n", tag);
+			 "RUBENS-PQDIP[%s] no register mapping\n", tag);
 		return;
 	}
 	/* the WPEPQ direct-link mux lives in the WPE block (vendor debug reads it the same way) */
@@ -369,12 +369,12 @@ void imgsys_debug_probe_pqdip(struct mtk_imgsys_dev *imgsys_dev, const char *tag
 		wpedip1RegBA = of_iomap(imgsys_dev->dev->of_node,
 					REG_MAP_E_WPE1_DIP1);
 	dev_info(imgsys_dev->dev,
-		 "XAGA-PQDIPMUX[%s] WPE1_DIP1_A8=0x%08x DIP_TOP_A8=0x%08x TOP+mux?=0x%08x\n",
+		 "RUBENS-PQDIPMUX[%s] WPE1_DIP1_A8=0x%08x DIP_TOP_A8=0x%08x TOP+mux?=0x%08x\n",
 		 tag, wpedip1RegBA ? ioread32(wpedip1RegBA + 0xA8) : 0xdeadbeef,
 		 dipRegBA ? ioread32(dipRegBA + 0xA8) : 0xdeadbeef,
 		 imgsysmainRegBA ? ioread32(imgsysmainRegBA + 0xA8) : 0xdeadbeef);
 	dev_info(imgsys_dev->dev,
-		 "XAGA-PQDIP[%s] +00=0x%08x +04=0x%08x +08=0x%08x +10=0x%08x +50=0x%08x +68=0x%08x CQ200=0x%08x CQ204=0x%08x CQ208=0x%08x\n",
+		 "RUBENS-PQDIP[%s] +00=0x%08x +04=0x%08x +08=0x%08x +10=0x%08x +50=0x%08x +68=0x%08x CQ200=0x%08x CQ204=0x%08x CQ208=0x%08x\n",
 		 tag, ioread32(pqdip_a_probe_base + 0x00),
 		 ioread32(pqdip_a_probe_base + 0x04),
 		 ioread32(pqdip_a_probe_base + 0x08),

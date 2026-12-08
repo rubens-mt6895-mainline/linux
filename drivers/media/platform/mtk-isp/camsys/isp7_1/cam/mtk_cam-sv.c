@@ -46,7 +46,7 @@
 #endif
 
 /*
- * XAGA: probe the CAMSV IMGO capture buffer through the IOMMU to check whether
+ * RUBENS: probe the CAMSV IMGO capture buffer through the IOMMU to check whether
  * pixel data actually lands (the vb2 node can report 0 bytes while the hardware
  * is writing). Enabled with p_sv_probe=1. Reads the buffer the IMGO BASE
  * register points at.
@@ -55,7 +55,7 @@ static int p_sv_probe;
 module_param(p_sv_probe, int, 0644);
 MODULE_PARM_DESC(p_sv_probe, "1 = probe the CAMSV IMGO buffer via the IOMMU");
 
-static void xaga_sv_probe(struct mtk_camsv_device *sv_dev)
+static void rubens_sv_probe(struct mtk_camsv_device *sv_dev)
 {
 	struct device *dma_dev = sv_dev->cam ? find_larb(&sv_dev->cam->larb, 13) : NULL;
 	struct iommu_domain *domain;
@@ -80,13 +80,13 @@ static void xaga_sv_probe(struct mtk_camsv_device *sv_dev)
 	iova = ((dma_addr_t)hi << 32) | lo;
 
 	if (!domain || !iova) {
-		dev_info(sv_dev->dev, "XAGA-SVPROBE iova=%pad dom=%d dev=%s\n",
+		dev_info(sv_dev->dev, "RUBENS-SVPROBE iova=%pad dom=%d dev=%s\n",
 			 &iova, !!domain, dev_name(dma_dev));
 		return;
 	}
 	pa = iommu_iova_to_phys(domain, iova);
 	if (!pa) {
-		dev_info(sv_dev->dev, "XAGA-SVPROBE iova=%pad pa=0 dev=%s\n",
+		dev_info(sv_dev->dev, "RUBENS-SVPROBE iova=%pad pa=0 dev=%s\n",
 			 &iova, dev_name(dma_dev));
 		return;
 	}
@@ -103,7 +103,7 @@ static void xaga_sv_probe(struct mtk_camsv_device *sv_dev)
 		csum += p[i];
 	}
 	dev_info(sv_dev->dev,
-		 "XAGA-SVPROBE iova=%pad pa=%pa xs=%x ys=%x nz=%d/%d q=%d/%d/%d/%d maxw=%d csum=%08x w=%08x %08x\n",
+		 "RUBENS-SVPROBE iova=%pad pa=%pa xs=%x ys=%x nz=%d/%d q=%d/%d/%d/%d maxw=%d csum=%08x w=%08x %08x\n",
 		 &iova, &pa, xsize, ysize, nz, n,
 		 nzq[0], nzq[1], nzq[2], nzq[3], maxoff, csum, p[0], p[1]);
 }
@@ -232,26 +232,26 @@ MODULE_PARM_DESC(p_sv_regdump, "1 = full CAMSV register dump on state dumps");
 static int p_sv_cal_pxl;
 module_param(p_sv_cal_pxl, int, 0644);
 MODULE_PARM_DESC(p_sv_cal_pxl, "CAMSV reconfig pixel mode override (0=3)");
-static int xaga_sv_dumped;
+static int rubens_sv_dumped;
 
-static void xaga_sv_regdump_bank(struct device *dev, const char *tag,
+static void rubens_sv_regdump_bank(struct device *dev, const char *tag,
 				 const char *bank, void __iomem *b)
 {
 	int i;
 
 	for (i = 0; i < 0x200; i += 0x20)
 		dev_info(dev,
-			 "XAGA-SVREG[%s] %s %03x: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+			 "RUBENS-SVREG[%s] %s %03x: %08x %08x %08x %08x %08x %08x %08x %08x\n",
 			 tag, bank, i,
 			 readl_relaxed(b + i), readl_relaxed(b + i + 4),
 			 readl_relaxed(b + i + 8), readl_relaxed(b + i + 12),
 			 readl_relaxed(b + i + 16), readl_relaxed(b + i + 20),
 			 readl_relaxed(b + i + 24), readl_relaxed(b + i + 28));
-	dev_info(dev, "XAGA-SVREG[%s] %s 240: %08x %08x\n", tag, bank,
+	dev_info(dev, "RUBENS-SVREG[%s] %s 240: %08x %08x\n", tag, bank,
 		 readl_relaxed(b + 0x240), readl_relaxed(b + 0x244));
 	for (i = 0x700; i < 0x760; i += 0x20)
 		dev_info(dev,
-			 "XAGA-SVREG[%s] %s %03x: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+			 "RUBENS-SVREG[%s] %s %03x: %08x %08x %08x %08x %08x %08x %08x %08x\n",
 			 tag, bank, i,
 			 readl_relaxed(b + i), readl_relaxed(b + i + 4),
 			 readl_relaxed(b + i + 8), readl_relaxed(b + i + 12),
@@ -259,10 +259,10 @@ static void xaga_sv_regdump_bank(struct device *dev, const char *tag,
 			 readl_relaxed(b + i + 24), readl_relaxed(b + i + 28));
 }
 
-static void xaga_sv_regdump(struct mtk_camsv_device *sv_dev, const char *tag)
+static void rubens_sv_regdump(struct mtk_camsv_device *sv_dev, const char *tag)
 {
-	xaga_sv_regdump_bank(sv_dev->dev, tag, "out", sv_dev->base);
-	xaga_sv_regdump_bank(sv_dev->dev, tag, "in", sv_dev->base_inner);
+	rubens_sv_regdump_bank(sv_dev->dev, tag, "out", sv_dev->base);
+	rubens_sv_regdump_bank(sv_dev->dev, tag, "in", sv_dev->base_inner);
 }
 
 /*
@@ -308,7 +308,7 @@ void mtk_cam_sv_dump_state(struct mtk_camsv_device *sv_dev, const char *tag)
 		 readl_relaxed(sv_dev->base_inner + REG_CAMSV_TG_SEN_GRAB_LIN));
 
 	if (p_sv_regdump)
-		xaga_sv_regdump(sv_dev, tag);
+		rubens_sv_regdump(sv_dev, tag);
 }
 
 static const struct v4l2_mbus_framefmt sv_mfmt_default = {
@@ -801,7 +801,7 @@ mtk_cam_dev_node_desc sv_capture_queues[] = {
 		.smem_alloc = false,
 		.dma_port = MTKCAM_IPI_CAMSV_MAIN_OUT,
 		/*
-		 * XAGA: a PDAF CAMSV pipe riding on a raw ctx is drained in
+		 * RUBENS: a PDAF CAMSV pipe riding on a raw ctx is drained in
 		 * lock-step with the raw requests, so its ring has to be at
 		 * least as deep as the raw one (libcamera keeps 8 capture
 		 * buffers in flight).  At 4 the CAMSV ring ran dry after four
@@ -2261,7 +2261,7 @@ int mtk_cam_sv_dev_stream_on(
 	dev_info(dev, "camsv %d %s en(%d)\n", camsv_dev->id, __func__, streaming);
 
 	if (streaming) {
-		xaga_sv_dumped = 0;
+		rubens_sv_dumped = 0;
 		mtk_cam_sv_dump_state(camsv_dev, "on");
 	}
 
@@ -2269,7 +2269,7 @@ int mtk_cam_sv_dev_stream_on(
 }
 
 /*
- * XAGA: remove one CAMSV pipe from a ctx that keeps running (seninf fan-out:
+ * RUBENS: remove one CAMSV pipe from a ctx that keeps running (seninf fan-out:
  * the PDAF node stops while the raw node is still streaming).
  *
  * The vendor never needs this because its HAL streams and stops every node of
@@ -2295,7 +2295,7 @@ void mtk_cam_sv_dev_detach(struct mtk_cam_ctx *ctx, int sv_idx)
 
 	camsv_dev = get_camsv_dev(ctx->cam, ctx->sv_pipe[sv_idx]);
 	dev_info(ctx->cam->dev,
-		 "XAGA-SVDETACH ctx-%d sv[%d]=%d dev=%d used_sv=%u\n",
+		 "RUBENS-SVDETACH ctx-%d sv[%d]=%d dev=%d used_sv=%u\n",
 		 ctx->stream_id, sv_idx, ctx->sv_pipe[sv_idx]->id,
 		 camsv_dev ? camsv_dev->id : -1, ctx->used_sv_num);
 
@@ -2684,10 +2684,10 @@ static irqreturn_t mtk_irq_camsv(int irq, void *data)
 		readl_relaxed(camsv_dev->base + REG_CAMSV_TG_SEN_GRAB_LIN),
 		readl_relaxed(camsv_dev->base + REG_CAMSV_IMGO_ERR_STAT));
 	if (p_sv_probe)
-		xaga_sv_probe(camsv_dev);
-	if (p_sv_regdump && !xaga_sv_dumped) {
-		xaga_sv_dumped = 1;
-		xaga_sv_regdump(camsv_dev, "irq");
+		rubens_sv_probe(camsv_dev);
+	if (p_sv_regdump && !rubens_sv_dumped) {
+		rubens_sv_dumped = 1;
+		rubens_sv_regdump(camsv_dev, "irq");
 	}
 	/*
 	 * In normal case, the next SOF ISR should come after HW PASS1 DONE ISR.

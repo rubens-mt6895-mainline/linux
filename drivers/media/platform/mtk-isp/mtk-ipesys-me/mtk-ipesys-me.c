@@ -121,7 +121,7 @@ void ipesys_me_debug_dump(struct mtk_imgsys_dev *imgsys_dev,
 	pr_info("%s\n", __func__);
 
 	/*
-	 * XAGA: this runs from the CMDQ timeout workqueue, so it must never
+	 * RUBENS: this runs from the CMDQ timeout workqueue, so it must never
 	 * fault.  me_dev is only set by ipesys_me_probe(); if the DT node is
 	 * absent (or the probe deferred) the original code dereferenced NULL
 	 * here and oopsed, aborting the timeout cleanup and wedging the pipe.
@@ -222,7 +222,7 @@ static int mtk_ipesys_me_probe(struct platform_device *pdev)
 			"%s: larb device not found\n", __func__);
 		of_node_put(larb_node);
 		/*
-		 * XAGA: mediatek,larb is optional (the vendor DT has it under
+		 * RUBENS: mediatek,larb is optional (the vendor DT has it under
 		 * #if 0).  The original code dereferenced the NULL larb_pdev in
 		 * device_link_add() and of_node_put() the node twice.
 		 */

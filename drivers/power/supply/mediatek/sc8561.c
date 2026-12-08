@@ -2,8 +2,8 @@
 /*
  * SouthChip SC8561 / LN8410 2:1 / 4:1 charge-pump driver (mainline port)
  *
- * xagapro carries two SC8561 pumps (master on i2c9, slave on i2c7) instead
- * of the SC8551A pair used on xaga.  Unlike the SC8551 this part can divide
+ * the Pro variant carries two SC8561 pumps (master on i2c9, slave on i2c7) instead
+ * of the SC8551A pair used on rubens.  Unlike the SC8551 this part can divide
  * by 4 as well as by 2, so it can run from the high-voltage (15..21 V) PPS
  * APDOs the 120 W-class adapters expose.
  *
@@ -821,6 +821,6 @@ static struct i2c_driver sc8561_driver = {
 };
 module_i2c_driver(sc8561_driver);
 
-MODULE_AUTHOR("xaga mainline port");
+MODULE_AUTHOR("rubens mainline port");
 MODULE_DESCRIPTION("SouthChip SC8561 2:1/4:1 charge-pump driver");
 MODULE_LICENSE("GPL");

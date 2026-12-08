@@ -830,7 +830,7 @@ static int imgsensor_set_ctrl(struct v4l2_ctrl *ctrl)
 	{
 		pmr = pm_runtime_get_if_in_use(dev);
 		if (ctrl->id != V4L2_CID_VSYNC_NOTIFY)
-			dev_info(dev, "XAGA-SCTRL id 0x%x val %d pm_if_in_use %d\n",
+			dev_info(dev, "RUBENS-SCTRL id 0x%x val %d pm_if_in_use %d\n",
 				 ctrl->id, ctrl->val, pmr);
 		if (pmr == 0)
 			return 0;

@@ -22,7 +22,7 @@
 #include "mtk_cam_vb2-dma-contig.h"
 #include "mtk_cam-trace.h"
 
-/* XAGA: 1 = fill frame_params.img_outs[] for the raw YUV outputs
+/* RUBENS: 1 = fill frame_params.img_outs[] for the raw YUV outputs
  * (YUVO_1..5, RZH1N2TO_1..3, DRZS4NO_1..3) when their buffers are queued.
  *
  * This is a MAINLINE-ONLY addition - the downstream mtk_cam-video.c has no
@@ -262,8 +262,8 @@ static void mtk_cam_vb2_buf_finish(struct vb2_buffer *vb)
 	struct mtk_cam_video_device *node = mtk_cam_vbq_to_vdev(vb->vb2_queue);
 	unsigned int plane;
 
-	/* XAGA trace: userspace is dequeuing this CAMSYS buffer */
-	pr_info("XAGA-DQ %s len0=%u len1=%u np=%u\n", node->desc.name,
+	/* RUBENS trace: userspace is dequeuing this CAMSYS buffer */
+	pr_info("RUBENS-DQ %s len0=%u len1=%u np=%u\n", node->desc.name,
 		vb->num_planes > 0 ? vb->planes[0].length : 0,
 		vb->num_planes > 1 ? vb->planes[1].length : 0,
 		vb->num_planes);
@@ -298,7 +298,7 @@ static void mtk_cam_vb2_buf_finish(struct vb2_buffer *vb)
 		return;
 
 	/*
-	 * XAGA: without FBC there is no frame header at all and the CAMSV
+	 * RUBENS: without FBC there is no frame header at all and the CAMSV
 	 * writes the full plane - report that instead of leaving bytesused at
 	 * 0, which made a raw10 capture of a plain v4l2 client produce an
 	 * empty frame (v4l2-ctl --stream-to wrote 0 bytes).
@@ -318,7 +318,7 @@ static void mtk_cam_vb2_buf_finish(struct vb2_buffer *vb)
 }
 
 /*
- * XAGA mainline: number of nodes that still need to start streaming
+ * RUBENS mainline: number of nodes that still need to start streaming
  * before ctx_stream_on may fire. A node counts as "pending" only if
  * its vb2 queue actually holds buffers (i.e. userspace queued to it),
  * which keeps single-node capture working while still deferring
@@ -407,7 +407,7 @@ static int mtk_cam_vb2_start_streaming(struct vb2_queue *vq,
 
 	mutex_lock(g_ccd->ccd_open_mutex);
 	/*
-	 * XAGA: vendor "subdev shares ctx" topology (downstream mtk_cam.c:
+	 * RUBENS: vendor "subdev shares ctx" topology (downstream mtk_cam.c:
 	 * "PDAF's topology, camsv is the part of raw pipeline's ctx and we need
 	 * to skip the camsv sub dev's ctx (which is not streaming here)").
 	 *
@@ -461,14 +461,14 @@ static int mtk_cam_vb2_start_streaming(struct vb2_queue *vq,
 		}
 #endif
 
-	/* XAGA diag: promoted from dev_dbg (raw streamon gating trace) */
+	/* RUBENS diag: promoted from dev_dbg (raw streamon gating trace) */
 	dev_info(dev, "%s:%s:ctx(%d): node:%d count info:%d/%d\n", __func__,
 		node->desc.name, ctx->stream_id, node->desc.id,
 		ctx->streaming_node_cnt, ctx->enabled_node_cnt);
 	mutex_unlock(g_ccd->ccd_open_mutex);
 
 	/*
-	 * XAGA mainline: the vendor gate (streaming_node_cnt ==
+	 * RUBENS mainline: the vendor gate (streaming_node_cnt ==
 	 * enabled_node_cnt) assumes every reachable video node gets
 	 * buffers queued each frame (the Android HAL streams all 22
 	 * raw-0 nodes together). Plain single-node streaming would
@@ -501,7 +501,7 @@ static int mtk_cam_vb2_start_streaming(struct vb2_queue *vq,
 			 * machine.
 			 */
 			dev_info(dev,
-				 "XAGA-JOIN %s refused: camsv-%d not in ctx-%d (enable seninf->camsv before raw STREAMON)\n",
+				 "RUBENS-JOIN %s refused: camsv-%d not in ctx-%d (enable seninf->camsv before raw STREAMON)\n",
 				 node->desc.name,
 				 node->uid.pipe_id - MTKCAM_SUBDEV_CAMSV_START,
 				 ctx->stream_id);
@@ -512,7 +512,7 @@ static int mtk_cam_vb2_start_streaming(struct vb2_queue *vq,
 		}
 
 		dev_info(dev,
-			 "XAGA-JOIN %s pipe=%d ctx-%d sv_idx=%d nodes=%d used_sv=%u\n",
+			 "RUBENS-JOIN %s pipe=%d ctx-%d sv_idx=%d nodes=%d used_sv=%u\n",
 			 node->desc.name, node->uid.pipe_id, ctx->stream_id,
 			 sv_idx, ctx->streaming_node_cnt, ctx->used_sv_num);
 		return 0;
@@ -570,7 +570,7 @@ static void mtk_cam_vb2_stop_streaming(struct vb2_queue *vq)
 		 ctx->streaming_node_cnt, ctx->used_sv_num);
 
 	/*
-	 * XAGA: a CAMSV pipe that joined a running raw ctx is detached on its
+	 * RUBENS: a CAMSV pipe that joined a running raw ctx is detached on its
 	 * own - the ctx (and the raw stream) keeps running.  Stopping the whole
 	 * ctx here would kill the raw stream, while leaving the pipe in
 	 * sv_pipe[]/used_sv_num leaves a CAMSV DMA armed against a buffer that
@@ -613,14 +613,14 @@ static void mtk_cam_vb2_stop_streaming(struct vb2_queue *vq)
 		ctx->streaming_pipe &= ~(1 << node->uid.pipe_id);
 		ctx->streaming_node_cnt--;
 		dev_info(dev,
-			 "XAGA-DETACH %s pipe=%d from ctx-%d nodes=%d used_sv=%u\n",
+			 "RUBENS-DETACH %s pipe=%d from ctx-%d nodes=%d used_sv=%u\n",
 			 node->desc.name, node->uid.pipe_id, ctx->stream_id,
 			 ctx->streaming_node_cnt, ctx->used_sv_num);
 		return;
 	}
 
 	/*
-	 * XAGA mainline: stream-on is fired by the relaxed "every node with
+	 * RUBENS mainline: stream-on is fired by the relaxed "every node with
 	 * queued buffers is streaming" rule above, but stream-off still used
 	 * the vendor gate (streaming_node_cnt == enabled_node_cnt), which only
 	 * holds when ALL enabled graph nodes stream - i.e. never for a
@@ -907,20 +907,20 @@ const struct mtk_format_info *mtk_format_info(u32 format)
 }
 
 /*
- * XAGA-PROBE: sample a RAW P1 output buffer a few seconds after the HAL queued
+ * RUBENS-PROBE: sample a RAW P1 output buffer a few seconds after the HAL queued
  * it, to see whether the camsys DMA engines actually wrote pixels into it.
  * (Non-zero Y plane => P1 works and the black preview is downstream.)
  */
-struct xaga_p1_probe {
+struct rubens_p1_probe {
 	struct delayed_work dwork;
 	struct dma_buf *db;
 	int fd;
 };
 
-static void xaga_p1_probe_fn(struct work_struct *work)
+static void rubens_p1_probe_fn(struct work_struct *work)
 {
-	struct xaga_p1_probe *p = container_of(to_delayed_work(work),
-					       struct xaga_p1_probe, dwork);
+	struct rubens_p1_probe *p = container_of(to_delayed_work(work),
+					       struct rubens_p1_probe, dwork);
 	struct iosys_map map;
 	unsigned int i, n, nz = 0, zero = 0;
 	u8 mn = 0xff, mx = 0;
@@ -945,59 +945,59 @@ static void xaga_p1_probe_fn(struct work_struct *work)
 				if (b > mx)
 					mx = b;
 			}
-			pr_info("XAGA-PROBE[P1] fd=%d size=%llu scanned=%u nz=%u zero=%u min=%u max=%u avg=%llu head=%02x%02x%02x%02x %02x%02x%02x%02x\n",
+			pr_info("RUBENS-PROBE[P1] fd=%d size=%llu scanned=%u nz=%u zero=%u min=%u max=%u avg=%llu head=%02x%02x%02x%02x %02x%02x%02x%02x\n",
 				p->fd, (u64)p->db->size, n, nz, zero,
 				mn, mx, nz ? div_u64(sum, nz) : 0,
 				v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
 			dma_buf_vunmap(p->db, &map);
 		} else {
-			pr_info("XAGA-PROBE[P1] fd=%d vmap BUSY\n", p->fd);
+			pr_info("RUBENS-PROBE[P1] fd=%d vmap BUSY\n", p->fd);
 		}
 		dma_buf_end_cpu_access(p->db, DMA_FROM_DEVICE);
 	} else {
-		pr_info("XAGA-PROBE[P1] fd=%d begin_cpu_access failed\n", p->fd);
+		pr_info("RUBENS-PROBE[P1] fd=%d begin_cpu_access failed\n", p->fd);
 	}
 	dma_buf_put(p->db);
 	kfree(p);
 }
 
-static DEFINE_SPINLOCK(xaga_p1_probe_lock);
-static int xaga_p1_probe_fds[32];
-static int xaga_p1_probe_nfd;
-static int xaga_p1_probe_total;
+static DEFINE_SPINLOCK(rubens_p1_probe_lock);
+static int rubens_p1_probe_fds[32];
+static int rubens_p1_probe_nfd;
+static int rubens_p1_probe_total;
 
-static void xaga_p1_probe_take(int fd)
+static void rubens_p1_probe_take(int fd)
 {
-	struct xaga_p1_probe *p;
+	struct rubens_p1_probe *p;
 	struct dma_buf *db;
 	unsigned long flags;
 	int k, dup = 0;
 
-	if (fd <= 0 || xaga_p1_probe_total >= 8)
+	if (fd <= 0 || rubens_p1_probe_total >= 8)
 		return;
 
-	spin_lock_irqsave(&xaga_p1_probe_lock, flags);
-	for (k = 0; k < xaga_p1_probe_nfd; k++) {
-		if (xaga_p1_probe_fds[k] == fd) {
+	spin_lock_irqsave(&rubens_p1_probe_lock, flags);
+	for (k = 0; k < rubens_p1_probe_nfd; k++) {
+		if (rubens_p1_probe_fds[k] == fd) {
 			dup = 1;
 			break;
 		}
 	}
 	if (!dup) {
-		if (xaga_p1_probe_nfd >= 32) {
-			spin_unlock_irqrestore(&xaga_p1_probe_lock, flags);
+		if (rubens_p1_probe_nfd >= 32) {
+			spin_unlock_irqrestore(&rubens_p1_probe_lock, flags);
 			return;
 		}
-		xaga_p1_probe_fds[xaga_p1_probe_nfd++] = fd;
-		xaga_p1_probe_total++;
+		rubens_p1_probe_fds[rubens_p1_probe_nfd++] = fd;
+		rubens_p1_probe_total++;
 	}
-	spin_unlock_irqrestore(&xaga_p1_probe_lock, flags);
+	spin_unlock_irqrestore(&rubens_p1_probe_lock, flags);
 	if (dup)
 		return;
 
 	db = dma_buf_get(fd);
 	if (IS_ERR_OR_NULL(db)) {
-		pr_info("XAGA-PROBE[P1] fd=%d get failed\n", fd);
+		pr_info("RUBENS-PROBE[P1] fd=%d get failed\n", fd);
 		return;
 	}
 	if (db->size < (256u << 10)) {
@@ -1011,9 +1011,9 @@ static void xaga_p1_probe_take(int fd)
 	}
 	p->db = db;
 	p->fd = fd;
-	INIT_DELAYED_WORK(&p->dwork, xaga_p1_probe_fn);
+	INIT_DELAYED_WORK(&p->dwork, rubens_p1_probe_fn);
 	schedule_delayed_work(&p->dwork, msecs_to_jiffies(7000));
-	pr_info("XAGA-PROBE[P1] armed fd=%d size=%llu\n", fd, (u64)db->size);
+	pr_info("RUBENS-PROBE[P1] armed fd=%d size=%llu\n", fd, (u64)db->size);
 }
 
 static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
@@ -1040,8 +1040,8 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 
 	dma_port = node->desc.dma_port;
 	pipe_id = node->uid.pipe_id;
-	/* XAGA trace: which camsys node actually receives a queued buffer */
-	pr_info("XAGA-QBUF %s pipe=%u req=%d idx=%u\n", node->desc.name, pipe_id,
+	/* RUBENS trace: which camsys node actually receives a queued buffer */
+	pr_info("RUBENS-QBUF %s pipe=%u req=%d idx=%u\n", node->desc.name, pipe_id,
 		vb->request ? 1 : 0, vb->index);
 	if (!vb->request) {
 		/**
@@ -1099,7 +1099,7 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 			 __func__, pipe_id, (u64)buf->daddr,
 			 req->req.debug_str);
 		/*
-		 * XAGA: request-based PDAF.  When the PD buffer rides in the same
+		 * RUBENS: request-based PDAF.  When the PD buffer rides in the same
 		 * media request as the raw frame it is queued on the raw ctx's own
 		 * sv-imgo node, so its pipe_id is the *raw* pipe and the request
 		 * never carries s_data for the CAMSV pipe.  The CAMSV using-list
@@ -1153,7 +1153,7 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 		}
 		break;
 	/*
-	 * XAGA: raw image outputs (IMGO + YUVO_1..5).  The request-carrying
+	 * RUBENS: raw image outputs (IMGO + YUVO_1..5).  The request-carrying
 	 * path fills these in mtk_cam_req_update() -> mtk_cam_config_raw_img_out()
 	 * / mtk_cam_config_raw_img_fmt(); the request-less path had no case, so
 	 * frame_params.img_outs[] stayed all-zero.  The userspace CCD composer
@@ -1181,7 +1181,7 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 		 * libccd composing the extra CAM_YUV DRAM branches. */
 		if (!p_yuv_outs) {
 			dev_info(dev,
-				 "XAGA-NRFILL: port=%d left to libccd default (p_yuv_outs=0)\n",
+				 "RUBENS-NRFILL: port=%d left to libccd default (p_yuv_outs=0)\n",
 				 dma_port);
 			break;
 		}
@@ -1206,9 +1206,9 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 			img_out->crop.s.w = node->active_fmt.fmt.pix_mp.width;
 			img_out->crop.s.h = node->active_fmt.fmt.pix_mp.height;
 		}
-		xaga_p1_probe_take(vb->planes[0].m.fd);
+		rubens_p1_probe_take(vb->planes[0].m.fd);
 		dev_info(dev,
-			 "XAGA-NRFILL pipe=%d port=%d id=%d iova=0x%llx size=%u fmt=%d %ux%u str=%u\n",
+			 "RUBENS-NRFILL pipe=%d port=%d id=%d iova=0x%llx size=%u fmt=%d %ux%u str=%u\n",
 			 pipe_id, dma_port, desc_id, (u64)buf->daddr,
 			 img_out->buf[0][0].size, img_out->fmt.format,
 			 img_out->fmt.s.w, img_out->fmt.s.h,
@@ -1245,7 +1245,7 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 				mtk_cam_sv_req_enqueue(ctx, req, 0);
 
 			/*
-			 * XAGA: only the ctx's own pipe owns a slot in
+			 * RUBENS: only the ctx's own pipe owns a slot in
 			 * ctx->sensor_ctrl.camsys_state_list.  A PDAF (CAMSV)
 			 * buffer queued into a shared raw ctx must *not* insert
 			 * its stream data there: that list drives the raw
@@ -1963,7 +1963,7 @@ static int mtk_video_init_format(struct mtk_cam_video_device *video)
 
 	/**
 	 * Use the same pixel mode as s_fmt/try_fmt so that g_fmt always
-	 * agrees with them.  XAGA: 1-pixel-mode alignment for every node -
+	 * agrees with them.  RUBENS: 1-pixel-mode alignment for every node -
 	 * the CAMSV DMA stride is xsize rounded to an even byte count, not
 	 * the 8-pixel bus width (see mtk_cam_video_set_fmt()).
 	 */
@@ -2383,8 +2383,8 @@ int mtk_cam_vidioc_s_fmt(struct file *file, void *fh,
 
 		/* Configure to video device */
 		node->active_fmt = *f;
-		/* XAGA trace: map HAL stream -> camsys node (size/format) */
-		pr_info("XAGA-VFMT %s fmt=0x%x %ux%u nplanes=%u\n",
+		/* RUBENS trace: map HAL stream -> camsys node (size/format) */
+		pr_info("RUBENS-VFMT %s fmt=0x%x %ux%u nplanes=%u\n",
 			node->desc.name, f->fmt.pix_mp.pixelformat,
 			f->fmt.pix_mp.width, f->fmt.pix_mp.height,
 			f->fmt.pix_mp.num_planes);
@@ -2491,7 +2491,7 @@ int mtk_cam_video_set_fmt(struct mtk_cam_video_device *node, struct v4l2_format 
 	/*
 	 * bytesperline & sizeimage calculation.
 	 *
-	 * XAGA: the CAMSV DMA stride is mtk_cam_sv_xsize_cal() (xsize bytes
+	 * RUBENS: the CAMSV DMA stride is mtk_cam_sv_xsize_cal() (xsize bytes
 	 * per line) rounded up to an even number, whatever the SENINF pixel
 	 * mode is - it is not aligned to the 8-pixel bus width.  Advertising
 	 * the 8-pixel-mode stride here (which used to happen, 736 instead of
@@ -2632,7 +2632,7 @@ int mtk_cam_vidioc_s_selection(struct file *file, void *fh,
 		}
 
 		/*
-		 * XAGA mainline: the Android HAL issues S_SELECTION without a
+		 * RUBENS mainline: the Android HAL issues S_SELECTION without a
 		 * request fd even once the queue is busy, and expects the crop
 		 * to be staged. Returning -EINVAL here made the HAL log
 		 * "SetSelection ... Invalid argument" on every session.

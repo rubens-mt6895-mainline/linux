@@ -464,7 +464,7 @@ EXPORT_SYMBOL(isp71_get_hwid_virt);
 
 
 /*
- * XAGA: pick the backing dma_heap for a reserve block.
+ * RUBENS: pick the backing dma_heap for a reserve block.
  *
  * The DIP working buffer (IMG_MEM_FOR_HW_ID) is addressed as "base + offset" by
  * everyone downstream: mtk_imgsys_hw_working_buf_addr_setup() derives every
@@ -480,7 +480,7 @@ EXPORT_SYMBOL(isp71_get_hwid_virt);
  * shows up as a garbled screen, a spinning CPU and a watchdog reset.  Take the
  * offset-addressed blocks from a CMA heap (physically contiguous) instead.
  */
-static struct dma_heap *xaga_reserve_heap(unsigned int id, const char **used)
+static struct dma_heap *rubens_reserve_heap(unsigned int id, const char **used)
 {
 	static const char * const fallback[] = { "default_cma_region", "mtk_mm", "system" };
 	const char *want = (id == IMG_MEM_FOR_HW_ID || id == IMG_MEM_G_ID) ?
@@ -494,7 +494,7 @@ static struct dma_heap *xaga_reserve_heap(unsigned int id, const char **used)
 		return h;
 	}
 
-	pr_info("XAGA-HEAP '%s' unavailable, falling back\n", want);
+	pr_info("RUBENS-HEAP '%s' unavailable, falling back\n", want);
 	for (i = 0; i < ARRAY_SIZE(fallback); i++) {
 		h = dma_heap_find(fallback[i]);
 		if (h) {
@@ -512,10 +512,10 @@ static struct dma_heap *xaga_reserve_heap(unsigned int id, const char **used)
  * to the system heap if CMA cannot satisfy the request - the camera must keep
  * working even when the carveout is too small.
  */
-static struct dma_buf *xaga_alloc_reserve(unsigned int id, size_t size,
+static struct dma_buf *rubens_alloc_reserve(unsigned int id, size_t size,
 					  const char **used)
 {
-	struct dma_heap *h = xaga_reserve_heap(id, used);
+	struct dma_heap *h = rubens_reserve_heap(id, used);
 	struct dma_buf *db;
 
 	if (!h)
@@ -524,7 +524,7 @@ static struct dma_buf *xaga_alloc_reserve(unsigned int id, size_t size,
 	db = dma_heap_buffer_alloc_dmabuf(h, size, O_RDWR | O_CLOEXEC,
 					  DMA_HEAP_VALID_HEAP_FLAGS);
 	if (IS_ERR(db)) {
-		pr_info("XAGA-HEAP alloc 0x%zx from %s failed (%ld), retrying system\n",
+		pr_info("RUBENS-HEAP alloc 0x%zx from %s failed (%ld), retrying system\n",
 			size, *used ? *used : "?", PTR_ERR(db));
 		h = dma_heap_find("system");
 		if (h) {
@@ -561,13 +561,13 @@ int isp71_allocate_working_buffer(struct mtk_hcp *hcp_dev, unsigned int mode)
 			case IMG_MEM_G_ID:
 				/* all supported heap name you can find with cmd */
 				/* (ls /dev/dma_heap/) in shell */
-				mblock[id].d_buf = xaga_alloc_reserve(
+				mblock[id].d_buf = rubens_alloc_reserve(
 					id, mblock[id].size, &heap_name);
 				if (IS_ERR(mblock[id].d_buf)) {
 					pr_info("pdma_heap find fail\n");
 					return -1;
 				}
-				pr_info("XAGA-HEAP id=%u name=%s heap=%s size=0x%x\n",
+				pr_info("RUBENS-HEAP id=%u name=%s heap=%s size=0x%x\n",
 					id, mblock[id].name, heap_name, mblock[id].size);
 
 				mtk_dma_buf_set_name(mblock[id].d_buf, mblock[id].name);
@@ -622,13 +622,13 @@ int isp71_allocate_working_buffer(struct mtk_hcp *hcp_dev, unsigned int mode)
 
 				/* all supported heap name you can find with cmd */
 				/* (ls /dev/dma_heap/) in shell */
-				mblock[id].d_buf = xaga_alloc_reserve(
+				mblock[id].d_buf = rubens_alloc_reserve(
 					id, mblock[id].size, &heap_name);
 				if (IS_ERR(mblock[id].d_buf)) {
 					pr_info("pdma_heap find fail\n");
 					return -1;
 				}
-				pr_info("XAGA-HEAP id=%u name=%s heap=%s size=0x%x\n",
+				pr_info("RUBENS-HEAP id=%u name=%s heap=%s size=0x%x\n",
 					id, mblock[id].name, heap_name, mblock[id].size);
 
 				mtk_dma_buf_set_name(mblock[id].d_buf, mblock[id].name);

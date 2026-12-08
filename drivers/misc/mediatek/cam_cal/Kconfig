@@ -12,9 +12,9 @@ config MTK_CAM_CAL
 
 config BUILD_PRODUCT_NAME
 	string "Camera EEPROM layout project name"
-	default "xaga"
+	default "rubens"
 	help
 	  Selects which EEPROM layout set
 	  (src/custom/layout/<project>*_mtk_eeprom.c) and sensor EEPROM list the
 	  MTK cam_cal driver compiles in.  The driver's Makefile maps this onto
-	  BUILD_PROJECT_NAME; "xaga" selects the xaga*_mtk_eeprom.c layouts.
+	  BUILD_PROJECT_NAME; "rubens" selects the rubens*_mtk_eeprom.c layouts.

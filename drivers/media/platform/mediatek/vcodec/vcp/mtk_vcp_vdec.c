@@ -207,7 +207,7 @@ static int dec_frames(struct mtk_vcp_vdec *d, struct vcp_vdec_fb_ring *r, bool d
 				s = &d->surfaces[i];
 				break;
 			}
-		/* xaga firmware returns cookies/timestamps but zeroes the DMA
+		/* rubens firmware returns cookies/timestamps but zeroes the DMA
 		 * fields in display/free entries. Never interpret a cookie as
 		 * a pointer; any supplied address must match our submitted record.
 		 */
@@ -994,7 +994,7 @@ int mtk_vcp_vdec_deinit(struct mtk_vcp_vdec *d)
 	ret = -EINVAL;
 	if (!d->initialized)
 		goto out;
-	/* Deinitializing with unused frames in service2 crashes xaga firmware. */
+	/* Deinitializing with unused frames in service2 crashes rubens firmware. */
 	ret = !d->vsi->input_driven ? 0 :
 		dec_command(d, &flush, sizeof(flush), VCP_VDEC_DONE);
 	if (!ret)

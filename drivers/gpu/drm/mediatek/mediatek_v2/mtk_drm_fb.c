@@ -6,7 +6,6 @@
 #include <drm/drm_crtc_helper.h>
 #include <drm/drm_fb_helper.h>
 #include <drm/drm_gem.h>
-#include <drm/drm_gem_framebuffer_helper.h>
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_modeset_helper.h>
 #include <drm/drm_fourcc.h>
@@ -170,24 +169,13 @@ int mtk_fb_wait(struct drm_framebuffer *fb)
 
 	resv = gem->dma_buf->resv;
 	ret = dma_resv_wait_timeout(resv, DMA_RESV_USAGE_WRITE, true,
-				    msecs_to_jiffies(MTK_FENCE_WAIT_TIMEOUT_MS));
-	/* > 0 on signal, 0 on timeout, -ERESTARTSYS if interrupted */
+				      MAX_SCHEDULE_TIMEOUT);
+	/* MAX_SCHEDULE_TIMEOUT on success, -ERESTARTSYS if interrupted */
 	if (ret < 0) {
 		DDPAEE("%s:%d, invalid ret:%ld\n",
 			__func__, __LINE__,
 			ret);
 		return ret;
-	}
-	if (ret == 0) {
-		/*
-		 * The buffer's exclusive fence never signalled.  Waiting for
-		 * it forever leaves the composer in D state and the whole
-		 * display frozen (SurfaceFlinger then blocks in present()),
-		 * so give up and scan the buffer out anyway: a frame that may
-		 * be incomplete is far better than a dead panel.
-		 */
-		DDPAEE("%s:%d, exclusive fence wait timed out after %d ms, committing anyway\n",
-		       __func__, __LINE__, MTK_FENCE_WAIT_TIMEOUT_MS);
 	}
 
 	return 0;
@@ -219,18 +207,11 @@ mtk_drm_mode_fb_create(struct drm_device *dev, struct drm_file *file,
 
 	mtk_gem = to_mtk_gem_obj(gem);
 
-	if (!drm_is_afbc(cmd->modifier[0]) &&
-	    (cmd->modifier[0] & MTK_FMT_SECURE))
+	if (cmd->modifier[0] & MTK_FMT_SECURE)
 		mtk_gem->sec = true;
 
-	/*
-	 * AFBC buffers have a header + compressed payload layout, so the
-	 * linear-size sanity check below does not apply.  Leave validation to
-	 * the exporter and the plane format-modifier check.
-	 */
 	//TO-DO: should need remove "!mtk_gem->sec"
-	if (!drm_is_afbc(cmd->modifier[0]) &&
-	    gem->size < size && !mtk_gem->sec) {
+	if (gem->size < size && !mtk_gem->sec) {
 		pr_err("%s:%d, size:(%ld,%d), sec:%d\n",
 			__func__, __LINE__,
 			gem->size, size,

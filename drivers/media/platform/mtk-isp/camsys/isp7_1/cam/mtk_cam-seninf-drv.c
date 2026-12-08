@@ -227,7 +227,7 @@ static int seninf_dfs_init(struct seninf_dfs *dfs, struct device *dev)
 	dfs->reg = devm_regulator_get_optional(dev, "dvfsrc-vmm");
 	if (IS_ERR(dfs->reg)) {
 		/*
-		 * XAGA: no dvfsrc-vmm provider on mainline. Continue anyway so
+		 * RUBENS: no dvfsrc-vmm provider on mainline. Continue anyway so
 		 * the OPP-derived DFS table still loads (update_isp_clk and the
 		 * CSI2 rate selection depend on dfs->cnt); __seninf_dfs_set
 		 * already guards the missing regulator with IS_ERR_OR_NULL.
@@ -312,7 +312,7 @@ static int __seninf_dfs_set(struct seninf_ctx *ctx, unsigned long freq)
 	 * Ask for *at least* the OPP voltage and leave the upper bound open.
 	 *
 	 * This driver used to pass the top of its own OPP table as the
-	 * maximum, which is only meaningful on a rail it owns.  On xaga
+	 * maximum, which is only meaningful on a rail it owns.  On rubens
 	 * "vmm_proxy_label" is a bare node with no driver, so the DTS points
 	 * dfs->reg at the *shared* dvfsrc-vcore rail, and opp_table_cam tops
 	 * out at 700 mV while the display's top step is 725 mV.  The bounded
@@ -1367,7 +1367,7 @@ static int seninf_s_stream(struct v4l2_subdev *sd, int enable)
 	dev_info(ctx->dev, "%s\n",__func__);
 	if (enable && ctx->streaming) {
 		/*
-		 * XAGA: a second camsys ctx (the CAMSV PD pipe) joins the
+		 * RUBENS: a second camsys ctx (the CAMSV PD pipe) joins the
 		 * already-streaming seninf. Keep the hw up and just count it.
 		 */
 		ctx->users++;
@@ -1677,7 +1677,7 @@ static int seninf_close(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
 	if (!ctx->open_refcnt) {
 		dev_info(ctx->dev, "%s open_refcnt %d\n", __func__, ctx->open_refcnt);
 		/*
-		 * XAGA: the SENINF lifecycle is owned by the camsys ctx's
+		 * RUBENS: the SENINF lifecycle is owned by the camsys ctx's
 		 * stream_off (mtk_cam_ctx_stream_off() -> seninf s_stream 0),
 		 * which knows when the last user is gone.  Doing it again here
 		 * on every last subdev close raced with that path and

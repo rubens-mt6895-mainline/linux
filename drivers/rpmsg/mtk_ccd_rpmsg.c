@@ -190,7 +190,7 @@ static void mtk_rpmsg_release_device(struct device *dev)
 	dev_dbg(dev, "%s: rpdev %p\n", __func__, rpdev);
 
 	/*
-	 * XAGA: drop the lookup entry *before* the memory goes away.
+	 * RUBENS: drop the lookup entry *before* the memory goes away.
 	 *
 	 * ccd_worker_read() resolves the endpoint with
 	 * idr_find(&mtk_subdev->endpoints, src) and then takes a device
@@ -420,7 +420,7 @@ mtk_create_client_msgdevice(struct rproc_subdev *subdev,
 	mtk_subdev->listen_obj.cmd = CCD_MASTER_CMD_CREATE;
 
 	dev_info(&mtk_subdev->pdev->dev,
-		 "XAGA-CCD listen_obj ready: name=%s src=%d cmd=%d\n",
+		 "RUBENS-CCD listen_obj ready: name=%s src=%d cmd=%d\n",
 		 mdev->rpdev.id.name, mdev->rpdev.src, CCD_MASTER_CMD_CREATE);
 
 	atomic_set(&mtk_subdev->listen_obj_rdy, CCD_LISTEN_OBJECT_READY);

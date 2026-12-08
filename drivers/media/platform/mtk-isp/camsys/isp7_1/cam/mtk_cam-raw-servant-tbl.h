@@ -8,7 +8,7 @@
 #ifndef _MTK_CAM_RAW_SERVANT_TBL_H
 #define _MTK_CAM_RAW_SERVANT_TBL_H
 
-static const u32 xaga_raw_servant_0[511] = {
+static const u32 rubens_raw_servant_0[511] = {
 	0x019c0000, 0x05f403f8, 0x0a0007fc, 0x0e050c01, 0x11f50fc5, 0x15fd13e5, 0x19f917f9, 0x1e011bfd,
 	0x21fe2002, 0x25fe23fe, 0x29fa27fe, 0x2dfe2bfe, 0x31fe2ffa, 0x360333fe, 0x39ff37ff, 0x3dff3bff,
 	0x019c0000, 0x05f403f8, 0x0a0007fc, 0x0e050c01, 0x11f50fc5, 0x15fd13e5, 0x19f917f9, 0x1e011bfd,
@@ -75,7 +75,7 @@ static const u32 xaga_raw_servant_0[511] = {
 	0x295809a0, 0x08033c80, 0x4ad01220, 0x0009b380, 0x1c184caa, 0x01b71003, 0x13f00097,
 };
 
-static const u32 xaga_raw_servant_1[511] = {
+static const u32 rubens_raw_servant_1[511] = {
 	0x3dff3bff, 0x019c0000, 0x05f403f8, 0x0a0007fc, 0x0e050c01, 0x11f50fc5, 0x15fd13e5, 0x19f917f9,
 	0x1e011bfd, 0x21fe2002, 0x25fe23fe, 0x29fa27fe, 0x2dfe2bfe, 0x31fe2ffa, 0x360333fe, 0x39ff37ff,
 	0x3dff3bff, 0x019c0000, 0x05f403f8, 0x0a0007fc, 0x0e050c01, 0x11f50fc5, 0x15fd13e5, 0x19f917f9,
@@ -142,7 +142,7 @@ static const u32 xaga_raw_servant_1[511] = {
 	0x1e011bfd, 0x21fe2002, 0x25fe23fe, 0x29fa27fe, 0x2dfe2bfe, 0x31fe2ffa, 0x360333fe,
 };
 
-static const u32 xaga_raw_servant_2[511] = {
+static const u32 rubens_raw_servant_2[511] = {
 	0x39ff37ff, 0x3dff3bff, 0x019c0000, 0x05f403f8, 0x0a0007fc, 0x0e050c01, 0x11f50fc5, 0x15fd13e5,
 	0x19f917f9, 0x1e011bfd, 0x21fe2002, 0x25fe23fe, 0x29fa27fe, 0x2dfe2bfe, 0x31fe2ffa, 0x360333fe,
 	0x39ff37ff, 0x3dff3bff, 0x019c0000, 0x05f403f8, 0x0a0007fc, 0x0e050c01, 0x11f50fc5, 0x15fd13e5,
@@ -209,7 +209,7 @@ static const u32 xaga_raw_servant_2[511] = {
 	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_raw_servant_3[303] = {
+static const u32 rubens_raw_servant_3[303] = {
 	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
 	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
 	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
@@ -250,13 +250,13 @@ static const u32 xaga_raw_servant_3[303] = {
 	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
 };
 
-static const struct xaga_yuv_main_block xaga_raw_servant_tbl[] = {
-	{ 0x6000, 511, xaga_raw_servant_0 },
-	{ 0x67fc, 511, xaga_raw_servant_1 },
-	{ 0x6ff8, 511, xaga_raw_servant_2 },
-	{ 0x77f4, 303, xaga_raw_servant_3 },
+static const struct rubens_yuv_main_block rubens_raw_servant_tbl[] = {
+	{ 0x6000, 511, rubens_raw_servant_0 },
+	{ 0x67fc, 511, rubens_raw_servant_1 },
+	{ 0x6ff8, 511, rubens_raw_servant_2 },
+	{ 0x77f4, 303, rubens_raw_servant_3 },
 };
 
-#define XAGA_RAW_SERVANT_TBL_NUM	ARRAY_SIZE(xaga_raw_servant_tbl)
+#define RUBENS_RAW_SERVANT_TBL_NUM	ARRAY_SIZE(rubens_raw_servant_tbl)
 
 #endif /* _MTK_CAM_RAW_SERVANT_TBL_H */

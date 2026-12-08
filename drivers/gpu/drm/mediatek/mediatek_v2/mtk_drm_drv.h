@@ -21,14 +21,6 @@
 
 #define MAX_CONNECTOR 3
 
-/*
- * Upper bound for any single fence wait in the display commit path (one frame
- * is ~8ms).  A fence that never signals used to leave the composer in D state
- * forever and freeze the whole UI; instead the commit now gives up and scans
- * the buffer out anyway.
- */
-#define MTK_FENCE_WAIT_TIMEOUT_MS	1000
-
 //#define CONFIG_MTK_DISP_NO_LK
 //#define DRM_BYPASS_PQ
 
@@ -311,8 +303,8 @@ bool mtk_crtc_alloc_sram(struct mtk_drm_crtc *mtk_crtc);
 
 int _parse_tag_videolfb(unsigned int *vramsize, phys_addr_t *fb_base,
 	unsigned int *fps);
-void xaga_dump_disp(const char *stage);
-void xaga_dump_dsi(void);
+void mtk_dump_disp(const char *stage);
+void mtk_dump_dsi(void);
 struct mml_drm_ctx *mtk_drm_get_mml_drm_ctx(struct drm_device *dev,
 	struct drm_crtc *crtc);
 void mtk_drm_wait_mml_submit_done(struct mtk_mml_cb_para *cb_para);

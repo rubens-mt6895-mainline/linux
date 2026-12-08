@@ -15,7 +15,7 @@ struct vcp_venc_buffer_ids {
 	u64 frame, bitstream;
 };
 
-/* Sizes are fixed by the xaga firmware ABI, independent of V4L2 limits. */
+/* Sizes are fixed by the rubens firmware ABI, independent of V4L2 limits. */
 #define VCP_VENC_PLANES 8
 #define VCP_VENC_BUFFERS 64
 #define VCP_VENC_BITSTREAM_BASE 0x130000000ULL

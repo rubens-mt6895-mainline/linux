@@ -70,7 +70,7 @@ unsigned int p_cqdump;
 module_param(p_cqdump, uint, 0644);
 
 /*
- * XAGA: CAMSV pixel mode.  3 = 8-pixel mode (the driver's hard-coded
+ * RUBENS: CAMSV pixel mode.  3 = 8-pixel mode (the driver's hard-coded
  * default, required by the full-width main stream), 2 = 4-pixel,
  * 1 = 2-pixel, 0 = 1-pixel.  The PDAF stream is only 580 px wide, which is
  * not a multiple of 8, so a PD capture needs a narrower mode.
@@ -109,7 +109,7 @@ static void mtk_cam_register_iommu_tf_callback(struct mtk_raw_device *raw)
 	 */
 	mtk_iommu_mt6895_fault_hook = mtk_cam_translation_fault_hook;
 
-	dev_info(raw->dev, "[XAGA-TF] iommu fault hook registered (raw id %d)\n",
+	dev_info(raw->dev, "[RUBENS-TF] iommu fault hook registered (raw id %d)\n",
 		 raw->id);
 
 	if (raw->id == RAW_A) {
@@ -414,7 +414,7 @@ static void mtk_cam_req_return_pipe_buffers(struct mtk_cam_request *req,
 		 * still mapped - unlike the IRQ path, which raced teardown.
 		 */
 		if (is_raw_subdev(pipe_id) && i == MTK_RAW_MAIN_STREAM_OUT)
-			xaga_yuv_frame_copy(&buf->vbb.vb2_buf);
+			rubens_yuv_frame_copy(&buf->vbb.vb2_buf);
 		buf_ret[buf_ret_cnt++] = buf;
 		/* clean the stream data for req reinit case */
 		mtk_cam_s_data_reset_vbuf(s_data_pipe, i);
@@ -435,7 +435,7 @@ static void mtk_cam_req_return_pipe_buffers(struct mtk_cam_request *req,
 		buf = buf_ret[i];
 		vb = &buf->vbb.vb2_buf;
 		/*
-		 * XAGA: a request that outlived its vb2 queue (e.g. the queue was
+		 * RUBENS: a request that outlived its vb2 queue (e.g. the queue was
 		 * released while the ctx still held the request) must not be
 		 * walked any further - vb2_queue is NULL and
 		 * mtk_cam_vbq_to_vdev() would dereference garbage.
@@ -888,7 +888,7 @@ STOP_SCAN:
 					   MTK_CAM_REQ_STATE_RUNNING,
 					   MTK_CAM_REQ_STATE_DELETING))
 				del_req = true;
-				pr_info("XAGA-DEQDEC %ps pipe=%d done=0x%x ctxpipe=0x%x campipe=0x%x del_req=%d\n", (void *)__builtin_return_address(0), pipe_id, req->done_status, ctx->streaming_pipe, ctx->cam->streaming_pipe, del_req);
+				pr_info("RUBENS-DEQDEC %ps pipe=%d done=0x%x ctxpipe=0x%x campipe=0x%x del_req=%d\n", (void *)__builtin_return_address(0), pipe_id, req->done_status, ctx->streaming_pipe, ctx->cam->streaming_pipe, del_req);
 		}
 		if (is_raw_subdev(pipe_id))
 			vaddr = mtk_cam_get_vbuf_va(ctx, s_data, MTK_RAW_META_OUT_0);
@@ -3291,7 +3291,7 @@ static int mtk_cam_dev_req_is_stream_on(struct mtk_cam_device *cam,
 					struct mtk_cam_request *req)
 {
 	dev_info(cam->dev,
-		"XAGA-STRON pipe_used(0x%x), streaming_pipe(0x%x), req(%s)\n",
+		"RUBENS-STRON pipe_used(0x%x), streaming_pipe(0x%x), req(%s)\n",
 		req->pipe_used, cam->streaming_pipe,
 		req->req.debug_str);
 	return (req->pipe_used & cam->streaming_pipe) == req->pipe_used;
@@ -3534,7 +3534,7 @@ void mtk_cam_dev_req_try_queue(struct mtk_cam_device *cam)
 	unsigned long flags;
 
 	if (!cam->streaming_ctx) {
-		dev_info(cam->dev, "XAGA-TRYQ streams are off\n");
+		dev_info(cam->dev, "RUBENS-TRYQ streams are off\n");
 		return;
 	}
 
@@ -3567,11 +3567,11 @@ void mtk_cam_dev_req_try_queue(struct mtk_cam_device *cam)
 
 	if (!enqueue_req_cnt) {
 		dev_info(cam->dev,
-			 "XAGA-TRYQ none runnable (streaming_pipe=0x%x)\n",
+			 "RUBENS-TRYQ none runnable (streaming_pipe=0x%x)\n",
 			 cam->streaming_pipe);
 		return;
 	}
-	dev_info(cam->dev, "XAGA-TRYQ runnable=%d (streaming_pipe=0x%x)\n",
+	dev_info(cam->dev, "RUBENS-TRYQ runnable=%d (streaming_pipe=0x%x)\n",
 		 enqueue_req_cnt, cam->streaming_pipe);
 
 	list_for_each_entry_safe(req, req_prev, &equeue_list, list) {
@@ -3734,7 +3734,7 @@ static struct media_request *mtk_cam_req_alloc(struct media_device *mdev)
 	spin_lock_init(&cam_req->done_status_lock);
 	mutex_init(&cam_req->fs.op_lock);
 
-	dev_info(mdev->dev, "XAGA-REQALLOC %p\n", cam_req);
+	dev_info(mdev->dev, "RUBENS-REQALLOC %p\n", cam_req);
 	return &cam_req->req;
 }
 
@@ -3751,7 +3751,7 @@ static int mtk_cam_req_validate(struct media_request *req)
 		container_of(req->mdev, struct mtk_cam_device, media_dev);
 	int ret = vb2_request_validate(req);
 
-	dev_info(cam->dev, "XAGA-VALID %s ret=%d\n", req->debug_str, ret);
+	dev_info(cam->dev, "RUBENS-VALID %s ret=%d\n", req->debug_str, ret);
 	return ret;
 }
 
@@ -3848,7 +3848,7 @@ static struct mtk_cam_request *mtk_cam_no_req_create(struct mtk_cam_device *cam,
 	mtk_cam_fs_reset(&cam_req->fs);
 
 	/*
-	 * XAGA: request-less requests never go through mtk_cam_req_update(),
+	 * RUBENS: request-less requests never go through mtk_cam_req_update(),
 	 * which is the only other place that INIT_WORK()s the per-frame works.
 	 * queue_work() on a work item that was never INIT_WORK()ed trips the
 	 * workqueue's __queue_work() warning and the frame then never
@@ -3875,7 +3875,7 @@ static struct mtk_cam_request *mtk_cam_no_req_create(struct mtk_cam_device *cam,
 static void mtk_cam_no_req_add_to_running(struct mtk_cam_device *cam,
 					  struct mtk_cam_request *no_req)
 {
-	dev_info(cam->dev, "XAGA-ADD2RUN %s seq=%d cnt=%d\n",
+	dev_info(cam->dev, "RUBENS-ADD2RUN %s seq=%d cnt=%d\n",
 		 no_req->req.debug_str,
 		 no_req->p_data[no_req->pipe_used ?
 			__fls(no_req->pipe_used) : 0].s_data[0].frame_seq_no,
@@ -3980,7 +3980,7 @@ struct mtk_cam_request *mtk_cam_no_req_get(struct mtk_cam_device *cam,
 	cam_req = cam->no_req_req[pipe_id][slot];
 	spin_unlock_irqrestore(&cam->pending_job_lock, flags);
 
-	dev_info(cam->dev, "XAGA-NRGET pipe=%d buf=%d slot=%d seq=%d obj=%s\n",
+	dev_info(cam->dev, "RUBENS-NRGET pipe=%d buf=%d slot=%d seq=%d obj=%s\n",
 		 pipe_id, vb->index, slot, seq, cam_req ? "reuse" : "create");
 
 	if (!cam_req) {
@@ -4098,7 +4098,7 @@ static void mtk_cam_req_queue(struct media_request *req)
 	struct mtk_cam_device *cam =
 		container_of(req->mdev, struct mtk_cam_device, media_dev);
 
-	dev_info(cam->dev, "XAGA-REQQ %s\n", req->debug_str);
+	dev_info(cam->dev, "RUBENS-REQQ %s\n", req->debug_str);
 
 	/* reset done status */
 	cam_req->done_status = 0;
@@ -4149,9 +4149,9 @@ static int mtk_cam_link_notify(struct media_link *link, u32 flags,
 	struct mtk_cam_request *cam_req;
 	struct mtk_cam_request_stream_data *stream_data;
 
-	/* XAGA diag: link_notify entry (EINVAL hunt) */
+	/* RUBENS diag: link_notify entry (EINVAL hunt) */
 	dev_info(link->source->entity->graph_obj.mdev->dev,
-		 "XAGA-LNOTIFY %s:%u -> %s:%u flags=0x%x notif=%s\n",
+		 "RUBENS-LNOTIFY %s:%u -> %s:%u flags=0x%x notif=%s\n",
 		 source->name, link->source->index,
 		 sink->name, link->sink->index, flags,
 		 notification == MEDIA_DEV_NOTIFY_PRE_LINK_CH ? "PRE" : "POST");
@@ -4165,12 +4165,12 @@ static int mtk_cam_link_notify(struct media_link *link, u32 flags,
 
 	ctx = mtk_cam_find_ctx(cam, sink);
 	if (!ctx || !ctx->streaming || !(flags & MEDIA_LNK_FL_ENABLED)) {
-		/* XAGA diag: this is the ONLY place that sets ctx_link_update.
+		/* RUBENS diag: this is the ONLY place that sets ctx_link_update.
 		 * Without it mtk_cam_req_seninf_change() never runs, the TG never
 		 * gets TG_VFDATA_EN and no frame starts.
 		 */
 		dev_info(link->source->entity->graph_obj.mdev->dev,
-			 "XAGA-LNOTIFY rejected: ctx=%d streaming=%d flags=0x%x (need bridge+POST+streaming+ENABLED)",
+			 "RUBENS-LNOTIFY rejected: ctx=%d streaming=%d flags=0x%x (need bridge+POST+streaming+ENABLED)",
 			 !!ctx, ctx ? ctx->streaming : -1, flags);
 		return v4l2_pipeline_link_notify(link, flags, notification);
 	}
@@ -4189,7 +4189,7 @@ static int mtk_cam_link_notify(struct media_link *link, u32 flags,
 	cam_req->ctx_link_update |= 1 << ctx->stream_id;
 	media_request_put(req);
 
-	dev_info(cam->dev, "XAGA-LNOTIFY accepted ctx:%d req:%s old:%s new:%s ctx_link_update=0x%x\n",
+	dev_info(cam->dev, "RUBENS-LNOTIFY accepted ctx:%d req:%s old:%s new:%s ctx_link_update=0x%x\n",
 		ctx->stream_id, req->debug_str,
 		stream_data->seninf_old->name,
 		stream_data->seninf_new->name, cam_req->ctx_link_update);
@@ -4662,7 +4662,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 
 	if (p_cqdump)
 	dev_info(cam->dev,
-		 "XAGA-CCD ack: ENTER sess=%d frame=%d ret=%d cq=%d/%d sub=%d/%d streaming=%d\n",
+		 "RUBENS-CCD ack: ENTER sess=%d frame=%d ret=%d cq=%d/%d sub=%d/%d streaming=%d\n",
 		 ipi_msg->cookie.session_id, ipi_msg->cookie.frame_no,
 		 ipi_msg->ack_data.ret,
 		 ipi_msg->ack_data.frame_result.cq_desc_offset,
@@ -4707,7 +4707,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 	if (list_empty(&ctx->using_buffer_list.list)) {
 		spin_unlock(&ctx->using_buffer_list.lock);
 		dev_info(cam->dev,
-			 "XAGA-CCD ack: BAIL using_buffer_list EMPTY (frame=%d)\n",
+			 "RUBENS-CCD ack: BAIL using_buffer_list EMPTY (frame=%d)\n",
 			 ipi_msg->cookie.frame_no);
 		return -EINVAL;
 	}
@@ -4733,7 +4733,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 	if (!s_data) {
 		spin_unlock(&ctx->using_buffer_list.lock);
 		dev_info(cam->dev,
-			 "XAGA-CCD ack: BAIL no s_data (frame=%d)\n",
+			 "RUBENS-CCD ack: BAIL no s_data (frame=%d)\n",
 			 ipi_msg->cookie.frame_no);
 		return -EINVAL;
 	}
@@ -4769,7 +4769,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 		int t, di;
 
 		dev_info(cam->dev,
-			 "XAGA-CCDCQ BUF workbuf iova=0x%llx size=%u (range 0x%llx..0x%llx)\n",
+			 "RUBENS-CCDCQ BUF workbuf iova=0x%llx size=%u (range 0x%llx..0x%llx)\n",
 			 (u64)ciova, buf_entry->buffer.size,
 			 (u64)ciova, (u64)ciova + buf_entry->buffer.size);
 
@@ -4786,7 +4786,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 			cd = (struct mtk_cq_desc *)(cva + off);
 			n = sz / sizeof(*cd);
 			dev_info(cam->dev,
-				 "XAGA-CCDCQ %s off=%u size=%u n=%u\n",
+				 "RUBENS-CCDCQ %s off=%u size=%u n=%u\n",
 				 t ? "SUB" : "MAIN", off, sz, n);
 			for (di = 0; di < (int)n; di++) {
 				u32 ctrl = cd[di].ctrl;
@@ -4797,14 +4797,14 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 
 				if ((ctrl & MTK_CQ_DESC_TYPE_MASK) ==
 				    MTK_CQ_DESC_TYPE_END) {
-					dev_info(cam->dev, "XAGA-CCDCQ [%d] END\n", di);
+					dev_info(cam->dev, "RUBENS-CCDCQ [%d] END\n", di);
 					continue;
 				}
 				if (cd[di].values_iova >= ciova &&
 				    cd[di].values_iova < ciova + buf_entry->buffer.size)
 					v = (u32 *)(cva + (cd[di].values_iova - ciova));
 				dev_info(cam->dev,
-					 "XAGA-CCDCQ [%d] reg=%05x cnt=%u ctrl=%08x iova=%llx%s v=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+					 "RUBENS-CCDCQ [%d] reg=%05x cnt=%u ctrl=%08x iova=%llx%s v=%08x %08x %08x %08x %08x %08x %08x %08x\n",
 					 di, reg, cnt, ctrl,
 					 cd[di].values_iova,
 					 v ? "" : " EXT(in another buffer)",
@@ -4878,7 +4878,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 
 	if (p_cqdump)
 		dev_info(cam->dev,
-			 "XAGA-CCD ack: cond frame=%d is_ts=%d is_m2m=%d is_mux=%d -> %s\n",
+			 "RUBENS-CCD ack: cond frame=%d is_ts=%d is_m2m=%d is_mux=%d -> %s\n",
 			 ctx->composed_frame_seq_no,
 			 mtk_cam_is_time_shared(ctx), mtk_cam_is_m2m(ctx),
 			 is_mux_change_with_apply_cq,
@@ -4908,7 +4908,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 		dev = mtk_cam_find_raw_dev(cam, ctx->pipe->enabled_raw);
 		if (!dev) {
 			dev_info(cam->dev,
-				 "XAGA-CCD ack: NO RAW DEV enabled_raw=0x%x frame=%d num_raw_drivers=%d\n",
+				 "RUBENS-CCD ack: NO RAW DEV enabled_raw=0x%x frame=%d num_raw_drivers=%d\n",
 				 ctx->pipe->enabled_raw,
 				 ctx->composed_frame_seq_no,
 				 cam->num_raw_drivers);
@@ -4929,7 +4929,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 
 		if (p_cqdump)
 			dev_info(cam->dev,
-				 "XAGA-CCD ack: APPLY frame=%d iova=0x%llx cq=%u/%u sub=%u/%u enabled_raw=0x%x\n",
+				 "RUBENS-CCD ack: APPLY frame=%d iova=0x%llx cq=%u/%u sub=%u/%u enabled_raw=0x%x\n",
 				 ctx->composed_frame_seq_no,
 				 (u64)buf_entry->buffer.iova,
 				 buf_entry->cq_desc_size,
@@ -4997,7 +4997,7 @@ static int isp_composer_handle_ack(struct mtk_cam_device *cam,
 	spin_unlock(&ctx->using_buffer_list.lock);
 	if (p_cqdump)
 		dev_info(cam->dev,
-			 "XAGA-CCD ack: DEFER frame=%d composed_delay_seq=%d used_raw=%d cnt=%d\n",
+			 "RUBENS-CCD ack: DEFER frame=%d composed_delay_seq=%d used_raw=%d cnt=%d\n",
 			 s_data->frame_seq_no,
 			 atomic_read(&ctx->composed_delay_seq_no),
 			 ctx->used_raw_num, ctx->composed_buffer_list.cnt);
@@ -5101,8 +5101,8 @@ static void isp_tx_frame_worker(struct work_struct *work)
 	cam = ctx->cam;
 
 	if (ctx->used_raw_num == 0) {
-		/* XAGA diag: promoted from dev_dbg (raw frame tx trace) */
-		dev_info(cam->dev, "XAGA-TXRAW raw is un-used, skip frame work");
+		/* RUBENS diag: promoted from dev_dbg (raw frame tx trace) */
+		dev_info(cam->dev, "RUBENS-TXRAW raw is un-used, skip frame work");
 		return;
 	}
 
@@ -5206,7 +5206,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 				mraw_dev->is_enqueued = 1;
 
 				/*
-				 * XAGA: start the MRAW here.
+				 * RUBENS: start the MRAW here.
 				 *
 				 * This is the first point where is_enqueued is
 				 * set, and mtk_cam_mraw_top_enable() only raises
@@ -5305,7 +5305,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 	frame_data->cur_workbuf_size = buf_entry->buffer.size;
 
 	/*
-	 * XAGA: the userspace CCD composer (libccd) reads the per-DMA
+	 * RUBENS: the userspace CCD composer (libccd) reads the per-DMA
 	 * descriptors with the vendor frame_param layout, not ours:
 	 *
 	 *   img_outs[i] base = 0x48 + i*0x918
@@ -5342,7 +5342,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 			p[-2] = o->uid.pipe_id;
 			p[-1] = o->uid.id;
 			dev_info(cam->dev,
-				 "XAGA-VFMT out[%u] @0x%lx fmt=%d %ux%u str=%u iova=0x%llx size=%u\n",
+				 "RUBENS-VFMT out[%u] @0x%lx fmt=%d %ux%u str=%u iova=0x%llx size=%u\n",
 				 k, (unsigned long)(0x48 + (size_t)k * 0x918),
 				 o->fmt.format, o->fmt.s.w, o->fmt.s.h,
 				 o->fmt.stride[0],
@@ -5357,7 +5357,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 		frame_data->raw_param.bin_flag = ctx->pipe->res_config.bin_limit;
 
 	/*
-	 * XAGA mainline: compose a minimal CQ table directly in the kernel
+	 * RUBENS mainline: compose a minimal CQ table directly in the kernel
 	 * instead of waiting for the userspace CCD daemon to ACK our rpmsg.
 	 *
 	 * This replicates the composer-ACK path of
@@ -5369,7 +5369,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 	 * raw engine starts even before the first SOF.
 	 */
 	if (ctx->pipe && ctx->pipe->enabled_raw) {
-		/* XAGA: CCD/libccd composer mode.  Hand the prepared
+		/* RUBENS: CCD/libccd composer mode.  Hand the prepared
 		 * CAM_CMD_FRAME event to the CCD exactly like the vendor
 		 * does and let the ACK handler apply the composed CQ.
 		 */
@@ -5381,7 +5381,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 		else
 			cret = -ENODEV;
 		dev_info(cam->dev,
-			 "XAGA-TXRAW CCD frame sent: ctx:%d, seq:%d ret:%d (%s)\n",
+			 "RUBENS-TXRAW CCD frame sent: ctx:%d, seq:%d ret:%d (%s)\n",
 			 session->session_id,
 			 req_stream_data->frame_seq_no, cret,
 			 ctx->rpmsg_dev ? "rpmsg" : "no rpmsg_dev");
@@ -5425,7 +5425,7 @@ bool mtk_cam_sv_req_enqueue(struct mtk_cam_ctx *ctx,
 	res_feature = mtk_cam_s_data_get_res_feature(ctx_stream_data);
 
 	/*
-	 * XAGA: in a request-less mixed raw+CAMSV ctx the two pipes queue
+	 * RUBENS: in a request-less mixed raw+CAMSV ctx the two pipes queue
 	 * independently - the raw node's internal request only carries the raw
 	 * buffer, the CAMSV node's only the PD one.  A request without any
 	 * CAMSV s_data is a raw request and must not enqueue CAMSV buffers:
@@ -5447,7 +5447,7 @@ bool mtk_cam_sv_req_enqueue(struct mtk_cam_ctx *ctx,
 			req->p_data[master_pipe_id].s_data_num;
 		pipe_stream_data = mtk_cam_req_get_s_data(req, pipe_id, idx);
 		/*
-		 * XAGA: a request-less raw request (MTK_CAM_REQ_FLAG_NO_REQ) has
+		 * RUBENS: a request-less raw request (MTK_CAM_REQ_FLAG_NO_REQ) has
 		 * no s_data for the CAMSV pipes - those are driven by their own
 		 * request-less buffers queued on the CAMSV video node, which set
 		 * up sv_work in mtk_cam_vb2_buf_queue().  Dereferencing the
@@ -5475,7 +5475,7 @@ bool mtk_cam_sv_req_enqueue(struct mtk_cam_ctx *ctx,
 		atomic_set(&buf_entry->is_apply, 0);
 
 		/*
-		 * XAGA: in a shared raw ctx, mtk_cam_sv_apply_next_buffer()
+		 * RUBENS: in a shared raw ctx, mtk_cam_sv_apply_next_buffer()
 		 * refuses to arm an entry whose ts_raw is 0 or whose is_apply
 		 * is 0 (the vendor uses those to keep the CAMSV in lock-step
 		 * with the raw frame's timestamp, which only exists for the
@@ -5485,7 +5485,7 @@ bool mtk_cam_sv_req_enqueue(struct mtk_cam_ctx *ctx,
 		 * CAMSV had nothing to arm and PD ran at a fraction of the
 		 * frame rate.
 		 *
-		 * XAGA: the PDAF pipe can also be request-based, i.e. the PD
+		 * RUBENS: the PDAF pipe can also be request-based, i.e. the PD
 		 * buffer rides in the same media request as the raw frame.  In
 		 * that case the request itself *is* the lock-step (the CAMSV
 		 * cannot run ahead of the frame it was queued with), but the
@@ -5719,7 +5719,7 @@ void mtk_cam_dev_req_enqueue(struct mtk_cam_device *cam,
 {
 	unsigned int i, j;
 
-	dev_info(cam->dev, "XAGA-ENQ %s pipe_used=0x%x streaming_ctx=0x%x\n",
+	dev_info(cam->dev, "RUBENS-ENQ %s pipe_used=0x%x streaming_ctx=0x%x\n",
 		 req->req.debug_str, req->pipe_used, cam->streaming_ctx);
 
 	for (i = 0; i < cam->max_stream_num; i++) {
@@ -6681,7 +6681,7 @@ out:
 
 static int mtk_cam_runtime_suspend(struct device *dev)
 {
-	pr_info("XAGA-HB camsys runtime_suspend\n");
+	pr_info("RUBENS-HB camsys runtime_suspend\n");
 	dev_dbg(dev, "- %s\n", __func__);
 
 	return 0;
@@ -6689,7 +6689,7 @@ static int mtk_cam_runtime_suspend(struct device *dev)
 
 static int mtk_cam_runtime_resume(struct device *dev)
 {
-	pr_info("XAGA-HB camsys runtime_resume\n");
+	pr_info("RUBENS-HB camsys runtime_resume\n");
 	dev_dbg(dev, "- %s\n", __func__);
 
 	mtk_cam_timesync_init(true);
@@ -6698,7 +6698,7 @@ static int mtk_cam_runtime_resume(struct device *dev)
 }
 
 /*
- * XAGA: map a CAMSV/MRAW entity (the pipeline subdev itself or one of its
+ * RUBENS: map a CAMSV/MRAW entity (the pipeline subdev itself or one of its
  * video nodes) back to the subdev that owns it.  The PDAF CAMSV pipe has no
  * ctx of its own in the vendor model - it is a *part* of the raw pipeline's
  * ctx - so every buffer/IRQ path that is handed a CAMSV entity must be able
@@ -6943,8 +6943,8 @@ struct mtk_cam_ctx *mtk_cam_start_ctx(struct mtk_cam_device *cam,
 
 	i = 0;
 	while ((entity = media_graph_walk_next(&graph))) {
-		/* XAGA diag: promoted from dev_dbg (raw walk trace) */
-		dev_info(cam->dev, "XAGA-WALK linked entity %s id=%d npads=%d\n",
+		/* RUBENS diag: promoted from dev_dbg (raw walk trace) */
+		dev_info(cam->dev, "RUBENS-WALK linked entity %s id=%d npads=%d\n",
 			 entity->name, entity->graph_obj.id, entity->num_pads);
 
 		target_sd = NULL;
@@ -7527,7 +7527,7 @@ int mtk_cam_ctx_stream_on(struct mtk_cam_ctx *ctx)
 
 	if (!mtk_cam_feature_is_m2m(feature_active)) {
 		/*
-		 * XAGA: a request-less CAMSV ctx has no stream data, so
+		 * RUBENS: a request-less CAMSV ctx has no stream data, so
 		 * ctx->seninf was never assigned (that used to oops in
 		 * mtk_cam_seninf_set_pixelmode). Resolve it from the CAMSV sink
 		 * pad's remote, which is the SENINF subdev.
@@ -7546,7 +7546,7 @@ int mtk_cam_ctx_stream_on(struct mtk_cam_ctx *ctx)
 		}
 
 		/*
-		 * XAGA: the SENINF is streamed on unconditionally at the end of
+		 * RUBENS: the SENINF is streamed on unconditionally at the end of
 		 * this function (see below), for a request-less CAMSV ctx just
 		 * like for a raw ctx.  An extra stream reference used to be
 		 * taken here to protect the CAMSV ctx from the raw ctx's
@@ -7683,7 +7683,7 @@ int mtk_cam_ctx_stream_on(struct mtk_cam_ctx *ctx)
 		cam->debug_fs->ops->reinit(cam->debug_fs, ctx->stream_id);
 
 	/*
-	 * XAGA: start the MRAW pipes here.
+	 * RUBENS: start the MRAW pipes here.
 	 *
 	 * mtk_camsys_event_handle_raw() only calls mtk_camsys_raw_cq_done()
 	 * after mtk_camsys_is_all_cq_done() returns true, and that needs a
@@ -7851,7 +7851,7 @@ int mtk_cam_ctx_stream_off(struct mtk_cam_ctx *ctx)
 {
 	struct mtk_cam_device *cam = ctx->cam;
 
-	pr_info("XAGA-HB stream_off enter ctx-%d\n", ctx->stream_id);
+	pr_info("RUBENS-HB stream_off enter ctx-%d\n", ctx->stream_id);
 	struct device *dev;
 	struct mtk_raw_device *raw_dev;
 	unsigned int i, enabled_sv = 0;
@@ -7869,7 +7869,7 @@ int mtk_cam_ctx_stream_off(struct mtk_cam_ctx *ctx)
 		feature = ctx->pipe->feature_active;
 
 	/*
-	 * XAGA mainline: pipe->enabled_raw is normally set when the CCD
+	 * RUBENS mainline: pipe->enabled_raw is normally set when the CCD
 	 * applies a config (mtk_cam.c:6171); if that never happened it is 0,
 	 * get_master_raw_id() returns an invalid id, and stopping the watchdog
 	 * with that id is a no-op - leaving the timer to spin forever.  Stop
@@ -8081,7 +8081,7 @@ int mtk_cam_ctx_stream_off(struct mtk_cam_ctx *ctx)
 	cam->no_req_seq[ctx->stream_id] = 0;
 
 	/*
-	 * XAGA: the CAMSV (PDAF) pipes riding on this ctx are started through
+	 * RUBENS: the CAMSV (PDAF) pipes riding on this ctx are started through
 	 * their own pipe ids, so their request-less sequence counters live in
 	 * cam->no_req_seq[sv_pipe_id] and are not touched by the line above.
 	 * Left alone they keep counting across sessions, and
@@ -8486,7 +8486,7 @@ static void mtk_cam_ctx_watchdog_worker(struct work_struct *work)
 
 	raw = get_master_raw_dev(ctx->cam, ctx->pipe);
 	/*
-	 * XAGA: the watchdog can still be scheduled while the pipe is being torn
+	 * RUBENS: the watchdog can still be scheduled while the pipe is being torn
 	 * down, and get_master_raw_dev() can then hand back a stale device whose
 	 * base_inner is no longer a valid register base.  Downstream dereferences
 	 * raw unconditionally here, which faults (observed: Oops in
@@ -8569,7 +8569,7 @@ static void mtk_cam_ctx_watchdog_worker(struct work_struct *work)
 				 */
 				if (raw)
 					dev_info_ratelimited(ctx->cam->dev,
-						"XAGA-YUVSTALL yuv: MOD5=%08x REQ=%08x RDY=%08x DCM=%08x | raw: MOD5=%08x REQ=%08x RDY=%08x\n",
+						"RUBENS-YUVSTALL yuv: MOD5=%08x REQ=%08x RDY=%08x DCM=%08x | raw: MOD5=%08x REQ=%08x RDY=%08x\n",
 						readl_relaxed(raw->yuv_base + REG_CTL_MOD5_EN),
 						readl_relaxed(raw->yuv_base + REG_CTL_RAW_MOD5_REQ_STAT),
 						readl_relaxed(raw->yuv_base + REG_CTL_RAW_MOD5_RDY_STAT),

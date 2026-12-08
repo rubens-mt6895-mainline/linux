@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * XAGA: publish the SCP sensor hub through /dev/hf_manager.
+ * RUBENS: publish the SCP sensor hub through /dev/hf_manager.
  *
  * The MTK sensor HAL (vendor/lib64/hw/sensors.mediatek.V2.0.so, shipped for the
  * Waydroid Android stack) does not talk to the hub directly: it links
@@ -25,7 +25,7 @@
 #include "../core/hf_manager.h"
 #include "sensorhub.h"
 
-#define SHUB_HF_NAME "xaga-sensorhub"
+#define SHUB_HF_NAME "rubens-sensorhub"
 
 static struct hf_device shub_hf_dev;
 static struct sensor_info shub_hf_list[SENSOR_TYPE_SENSOR_MAX];

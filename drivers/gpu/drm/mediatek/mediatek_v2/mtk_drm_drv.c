@@ -334,57 +334,10 @@ static void mtk_atomic_wait_for_fences(struct drm_atomic_commit *state)
 {
 	struct drm_plane *plane;
 	struct drm_plane_state *plane_state;
-	int i, ret;
+	int i;
 
-	/*
-	 * Wait for the buffers that are about to be scanned out, not the ones
-	 * being replaced.
-	 */
-	for_each_new_plane_in_state(state, plane, plane_state, i) {
-		/* Implicit fences attached to the dma-buf itself. */
-		mtk_fb_wait(plane_state->fb);
-
-		/*
-		 * Explicit fence: userspace (drm_hwcomposer) hands us the GPU
-		 * render completion fence through the plane's IN_FENCE_FD
-		 * property, which the atomic core stores in plane_state->fence.
-		 *
-		 * Not waiting for it lets the OVL start scanning out the client
-		 * composition target while the GPU is still drawing it.  With
-		 * full screen blur that lands late in the frame, so the panel
-		 * alternates between the finished and the not-yet-blurred
-		 * content while a screencap (which reads the buffer after the
-		 * GPU is done) looks perfectly stable.
-		 */
-		if (!plane_state->fence)
-			continue;
-
-		ret = dma_fence_wait_timeout(plane_state->fence, false,
-					     msecs_to_jiffies(MTK_FENCE_WAIT_TIMEOUT_MS));
-		if (ret == 0) {
-			const char *drv = "?", *tl = "?";
-
-			if (plane_state->fence->ops) {
-				if (plane_state->fence->ops->get_driver_name)
-					drv = plane_state->fence->ops->get_driver_name(
-						plane_state->fence);
-				if (plane_state->fence->ops->get_timeline_name)
-					tl = plane_state->fence->ops->get_timeline_name(
-						plane_state->fence);
-			}
-			DDPAEE("%s:%d, fence wait timed out after %d ms (drv=%s tl=%s ctx=%llu seq=%llu), committing anyway\n",
-			       __func__, __LINE__, MTK_FENCE_WAIT_TIMEOUT_MS,
-			       drv, tl,
-			       (unsigned long long)plane_state->fence->context,
-			       (unsigned long long)plane_state->fence->seqno);
-		} else if (ret < 0) {
-			DDPAEE("%s:%d, fence wait failed:%d\n",
-			       __func__, __LINE__, ret);
-		}
-
-		dma_fence_put(plane_state->fence);
-		plane_state->fence = NULL;
-	}
+	for_each_old_plane_in_state(state, plane, plane_state, i)
+		mtk_fb_wait(plane->state->fb);
 }
 
 #define UNIT 32768
@@ -1553,14 +1506,6 @@ static int mtk_atomic_commit(struct drm_device *drm,
 	struct mtk_drm_crtc *mtk_crtc;
 	int ret, i = 0;
 	int index;
-	/*
-	 * Even a "blocking" commit must not run mtk_atomic_complete() while
-	 * holding the per-CRTC locks: ddp_cmdq_cb() needs mtk_crtc->lock to
-	 * signal the previous frame's CRTC out-fence, and the fence we wait for
-	 * here may depend on that out-fence.  Queue the work like the async
-	 * path and wait for it after the locks are dropped.
-	 */
-	bool wait_complete = !async;
 
 	DDP_PROFILE("[PROFILE] %s+\n", __func__);
 	ret = drm_atomic_helper_prepare_planes(drm, state);
@@ -1603,7 +1548,10 @@ static int mtk_atomic_commit(struct drm_device *drm,
 	}
 
 	drm_atomic_commit_get(state);
-	mtk_atomic_schedule(private, state);
+	if (async)
+		mtk_atomic_schedule(private, state);
+	else
+		mtk_atomic_complete(private, state);
 
 	mutex_nested_time_end = sched_clock();
 	mutex_nested_time_period =
@@ -1633,12 +1581,6 @@ err_mutex_unlock:
 	DRM_MMP_EVENT_END(mutex_lock, 0, 0);
 
 	mutex_unlock(&private->commit.lock);
-
-	/* CRTC and commit locks are dropped now, so the commit work can wait
-	 * for fences without blocking the page-flip completion callbacks or
-	 * the present-fence release thread (which takes commit.lock). */
-	if (wait_complete)
-		flush_work(&private->commit.work);
 	DDP_PROFILE("[PROFILE] %s-\n", __func__);
 
 	return 0;
@@ -4547,13 +4489,13 @@ static void mtk_drm_init_dummy_table(struct mtk_drm_private *priv)
 		priv->dummy_table_backup = dummy_backup;
 }
 
-/* ============ XAGA display init-stage register dumps ============ */
-static void xaga_dump_ovl(const char *tag, void __iomem *base, const char *name)
+/* ============ RUBENS display init-stage register dumps ============ */
+static void mtk_dump_ovl(const char *tag, void __iomem *base, const char *name)
 {
 	int i;
 
 	for (i = 0; i < 4; i++) {
-		pr_err("XAGA[%s] %s L%d CON=0x%08x SRC_SIZE=0x%08x OFFSET=0x%08x PITCH=0x%08x RDMA_CTRL=0x%08x ADDR=0x%08x ADDR_MSB=0x%08x\n",
+		pr_err("MTK[%s] %s L%d CON=0x%08x SRC_SIZE=0x%08x OFFSET=0x%08x PITCH=0x%08x RDMA_CTRL=0x%08x ADDR=0x%08x ADDR_MSB=0x%08x\n",
 		       tag, name, i,
 		       readl(base + 0x30 + 0x20 * i),
 		       readl(base + 0x38 + 0x20 * i),
@@ -4565,7 +4507,7 @@ static void xaga_dump_ovl(const char *tag, void __iomem *base, const char *name)
 	}
 }
 
-void xaga_dump_disp(const char *stage)
+void mtk_dump_disp(const char *stage)
 {
 	void __iomem *mx, *mu, *ov[3], *rd0, *rd1, *dsc, *dsi;
 	static const u32 obase[3] = { 0x14002000, 0x14003000, 0x14004000 };
@@ -4581,40 +4523,40 @@ void xaga_dump_disp(const char *stage)
 	for (i = 0; i < 3; i++)
 		ov[i] = ioremap(obase[i], 0x1000);
 	if (!mx || !mu || !rd0 || !dsc || !dsi) {
-		pr_err("XAGA[%s] ioremap failed\n", stage);
+		pr_err("MTK[%s] ioremap failed\n", stage);
 		goto out;
 	}
 
-	pr_err("XAGA[%s] MUTEX EN=0x%08x SOF=0x%08x MOD0=0x%08x MOD1=0x%08x\n",
+	pr_err("MTK[%s] MUTEX EN=0x%08x SOF=0x%08x MOD0=0x%08x MOD1=0x%08x\n",
 	       stage, readl(mu + 0x20), readl(mu + 0x2c), readl(mu + 0x30),
 	       readl(mu + 0x34));
 	for (i = 0; i < 3; i++) {
-		pr_err("XAGA[%s] %s EN=0x%08x INTSTA=0x%08x ROI=0x%08x SRC_CON=0x%08x DATAPATH=0x%08x BGCLR=0x%08x\n",
+		pr_err("MTK[%s] %s EN=0x%08x INTSTA=0x%08x ROI=0x%08x SRC_CON=0x%08x DATAPATH=0x%08x BGCLR=0x%08x\n",
 		       stage, oname[i], readl(ov[i] + 0x0c), readl(ov[i] + 0x08),
 		       readl(ov[i] + 0x20), readl(ov[i] + 0x2c),
 		       readl(ov[i] + 0x24), readl(ov[i] + 0x28));
-		xaga_dump_ovl(stage, ov[i], oname[i]);
+		mtk_dump_ovl(stage, ov[i], oname[i]);
 	}
-	pr_err("XAGA[%s] OVL0 GOLD GREQ=0x%08x GREQ_URG=0x%08x ULTRA_SRC=0x%08x GMC0=0x%08x FIFO0=0x%08x GMC_S2_0=0x%08x BUF_LOW0=0x%08x BUF_HIGH0=0x%08x\n",
+	pr_err("MTK[%s] OVL0 GOLD GREQ=0x%08x GREQ_URG=0x%08x ULTRA_SRC=0x%08x GMC0=0x%08x FIFO0=0x%08x GMC_S2_0=0x%08x BUF_LOW0=0x%08x BUF_HIGH0=0x%08x\n",
 	       stage, readl(ov[0] + 0x1f8), readl(ov[0] + 0x1fc),
 	       readl(ov[0] + 0x20c), readl(ov[0] + 0xc8), readl(ov[0] + 0xd0),
 	       readl(ov[0] + 0x1e0), readl(ov[0] + 0x210), readl(ov[0] + 0x220));
-	pr_err("XAGA[%s] OVL1_2L GOLD GREQ=0x%08x GREQ_URG=0x%08x ULTRA_SRC=0x%08x GMC0=0x%08x FIFO0=0x%08x GMC_S2_0=0x%08x BUF_LOW0=0x%08x BUF_HIGH0=0x%08x\n",
+	pr_err("MTK[%s] OVL1_2L GOLD GREQ=0x%08x GREQ_URG=0x%08x ULTRA_SRC=0x%08x GMC0=0x%08x FIFO0=0x%08x GMC_S2_0=0x%08x BUF_LOW0=0x%08x BUF_HIGH0=0x%08x\n",
 	       stage, readl(ov[2] + 0x1f8), readl(ov[2] + 0x1fc),
 	       readl(ov[2] + 0x20c), readl(ov[2] + 0xc8), readl(ov[2] + 0xd0),
 	       readl(ov[2] + 0x1e0), readl(ov[2] + 0x210), readl(ov[2] + 0x220));
-	pr_err("XAGA[%s] AID_SEL OVL0=0x%08x OVL0_2L=0x%08x OVL1_2L=0x%08x\n",
+	pr_err("MTK[%s] AID_SEL OVL0=0x%08x OVL0_2L=0x%08x OVL1_2L=0x%08x\n",
 	       stage, readl(mx + 0xb00), readl(mx + 0xb04), readl(mx + 0xb08));
 	{
 		void __iomem *larb = ioremap(0x14021000, 0x1000);
 
 		if (larb) {
-			pr_err("XAGA[%s] LARB0 NONSEC[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+			pr_err("MTK[%s] LARB0 NONSEC[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
 			       stage, readl(larb + 0x380), readl(larb + 0x384),
 			       readl(larb + 0x388), readl(larb + 0x38c),
 			       readl(larb + 0x390), readl(larb + 0x394),
 			       readl(larb + 0x398), readl(larb + 0x39c));
-			pr_err("XAGA[%s] LARB0 OSTDL[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+			pr_err("MTK[%s] LARB0 OSTDL[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
 			       stage, readl(larb + 0x200), readl(larb + 0x204),
 			       readl(larb + 0x208), readl(larb + 0x20c),
 			       readl(larb + 0x210), readl(larb + 0x214),
@@ -4622,47 +4564,52 @@ void xaga_dump_disp(const char *stage)
 			iounmap(larb);
 		}
 	}
-	pr_err("XAGA[%s] RDMA0 GLOBAL=0x%08x SIZE0=0x%08x SIZE1=0x%08x FIFO=0x%08x INT_EN=0x%08x INT_STA=0x%08x\n",
+	pr_err("MTK[%s] RDMA0 GLOBAL=0x%08x SIZE0=0x%08x SIZE1=0x%08x FIFO=0x%08x INT_EN=0x%08x INT_STA=0x%08x\n",
 	       stage, readl(rd0 + 0x10), readl(rd0 + 0x14), readl(rd0 + 0x18),
 	       readl(rd0 + 0x40), readl(rd0 + 0x00), readl(rd0 + 0x04));
-	pr_err("XAGA[%s] RDMA1 GLOBAL=0x%08x SIZE0=0x%08x SIZE1=0x%08x FIFO=0x%08x\n",
+	pr_err("MTK[%s] RDMA1 GLOBAL=0x%08x SIZE0=0x%08x SIZE1=0x%08x FIFO=0x%08x\n",
 	       stage, readl(rd1 + 0x10), readl(rd1 + 0x14), readl(rd1 + 0x18),
 	       readl(rd1 + 0x40));
-	pr_err("XAGA[%s] DSC CON=0x%08x INTSTA=0x%08x MODE=0x%08x ENC_W=0x%08x PIC_W=0x%08x PIC_H=0x%08x SLICE_W=0x%08x SLICE_H=0x%08x CHUNK=0x%08x BUF=0x%08x\n",
+	pr_err("MTK[%s] DSC CON=0x%08x INTSTA=0x%08x MODE=0x%08x ENC_W=0x%08x PIC_W=0x%08x PIC_H=0x%08x SLICE_W=0x%08x SLICE_H=0x%08x CHUNK=0x%08x BUF=0x%08x\n",
 	       stage, readl(dsc + 0x00), readl(dsc + 0x08), readl(dsc + 0x30),
 	       readl(dsc + 0x3c), readl(dsc + 0x18), readl(dsc + 0x1c),
 	       readl(dsc + 0x20), readl(dsc + 0x24), readl(dsc + 0x28),
 	       readl(dsc + 0x2c));
-	pr_err("XAGA[%s] DSC PPS0=0x%08x PPS1=0x%08x PPS2=0x%08x PPS3=0x%08x PPS4=0x%08x PPS5=0x%08x SHADOW=0x%08x\n",
+	pr_err("MTK[%s] DSC PPS0=0x%08x PPS1=0x%08x PPS2=0x%08x PPS3=0x%08x PPS4=0x%08x PPS5=0x%08x SHADOW=0x%08x\n",
 	       stage, readl(dsc + 0x80), readl(dsc + 0x84), readl(dsc + 0x88),
 	       readl(dsc + 0x8c), readl(dsc + 0x90), readl(dsc + 0x94),
 	       readl(dsc + 0x228));
-	pr_err("XAGA[%s] DSC-FULL SPR=0x%08x CFG=0x%08x PAD=0x%08x DBG=0x%08x\n",
+	pr_err("MTK[%s] DSC-FULL SPR=0x%08x CFG=0x%08x PAD=0x%08x DBG=0x%08x\n",
 	       stage, readl(dsc + 0x14), readl(dsc + 0x34), readl(dsc + 0x38),
 	       readl(dsc + 0x60));
-	pr_err("XAGA[%s] DSC-FULL PPS6=0x%08x PPS7=0x%08x PPS8=0x%08x PPS9=0x%08x PPS10=0x%08x PPS11=0x%08x\n",
+	pr_err("MTK[%s] DSC-FULL PPS6=0x%08x PPS7=0x%08x PPS8=0x%08x PPS9=0x%08x PPS10=0x%08x PPS11=0x%08x\n",
 	       stage, readl(dsc + 0x98), readl(dsc + 0x9c), readl(dsc + 0xa0),
 	       readl(dsc + 0xa4), readl(dsc + 0xa8), readl(dsc + 0xac));
-	pr_err("XAGA[%s] DSC-FULL PPS12=0x%08x PPS13=0x%08x PPS14=0x%08x PPS15=0x%08x PPS16=0x%08x PPS17=0x%08x PPS18=0x%08x PPS19=0x%08x\n",
+	pr_err("MTK[%s] DSC-FULL PPS12=0x%08x PPS13=0x%08x PPS14=0x%08x PPS15=0x%08x PPS16=0x%08x PPS17=0x%08x PPS18=0x%08x PPS19=0x%08x\n",
 	       stage, readl(dsc + 0xb0), readl(dsc + 0xb4), readl(dsc + 0xb8),
 	       readl(dsc + 0xbc), readl(dsc + 0xc0), readl(dsc + 0xc4),
 	       readl(dsc + 0xc8), readl(dsc + 0xcc));
-	pr_err("XAGA[%s] DSI START=0x%08x INTSTA=0x%08x CON=0x%08x MODE=0x%08x TXRX=0x%08x PSCTRL=0x%08x SIZE_CON=0x%08x VM_CMD=0x%08x\n",
+	pr_err("MTK[%s] DSI START=0x%08x INTSTA=0x%08x CON=0x%08x MODE=0x%08x TXRX=0x%08x PSCTRL=0x%08x SIZE_CON=0x%08x VM_CMD=0x%08x\n",
 	       stage, readl(dsi + 0x00), readl(dsi + 0x0c), readl(dsi + 0x10),
 	       readl(dsi + 0x14), readl(dsi + 0x18), readl(dsi + 0x1c),
 	       readl(dsi + 0x38), readl(dsi + 0x200));
-	pr_err("XAGA[%s] DSI VSA=0x%08x VBP=0x%08x VFP=0x%08x VACT=0x%08x HSA=0x%08x HBP=0x%08x HFP=0x%08x HSTX=0x%08x\n",
+	pr_err("MTK[%s] DSI VSA=0x%08x VBP=0x%08x VFP=0x%08x VACT=0x%08x HSA=0x%08x HBP=0x%08x HFP=0x%08x HSTX=0x%08x\n",
 	       stage, readl(dsi + 0x20), readl(dsi + 0x24), readl(dsi + 0x28),
 	       readl(dsi + 0x2c), readl(dsi + 0x50), readl(dsi + 0x54),
 	       readl(dsi + 0x58), readl(dsi + 0x64));
-	pr_err("XAGA[%s] XBAR F24=0x%08x F8C=0x%08x F34=0x%08x F38=0x%08x F3C=0x%08x F40=0x%08x FAC=0x%08x FB4=0x%08x\n",
+	pr_err("MTK[%s] XBAR F24=0x%08x F8C=0x%08x F34=0x%08x F38=0x%08x F3C=0x%08x F40=0x%08x FAC=0x%08x FB4=0x%08x\n",
 	       stage, readl(mx + 0xf24), readl(mx + 0xf8c), readl(mx + 0xf34),
 	       readl(mx + 0xf38), readl(mx + 0xf3c), readl(mx + 0xf40),
 	       readl(mx + 0xfac), readl(mx + 0xfb4));
-	pr_err("XAGA[%s] XBAR FCC=0x%08x FD4=0x%08x FD8=0x%08x FDC=0x%08x F50=0x%08x F68=0x%08x F4C=0x%08x\n",
+	pr_err("MTK[%s] XBAR FCC=0x%08x FD4=0x%08x FD8=0x%08x FDC=0x%08x F50=0x%08x F68=0x%08x F4C=0x%08x\n",
 	       stage, readl(mx + 0xfcc), readl(mx + 0xfd4), readl(mx + 0xfd8),
 	       readl(mx + 0xfdc), readl(mx + 0xf50), readl(mx + 0xf68),
 	       readl(mx + 0xf4c));
+	/* EVENT_GCED_EN|EVENT_GCEM_EN: routes the MMSYS frame-done events to
+	 * the GCE.  Without it the CMDQ wait for DSI0's frame-done (event
+	 * 0x139) can never be satisfied. */
+	pr_err("MTK[%s] MMSYS_GCE_EVENT_SEL(0x308)=0x%08x BYPASS_MUX_SHADOW(0xf00)=0x%08x\n",
+	       stage, readl(mx + 0x308), readl(mx + 0xf00));
 out:
 	if (mx) iounmap(mx);
 	if (mu) iounmap(mu);
@@ -4674,19 +4621,19 @@ out:
 	if (dsi) iounmap(dsi);
 }
 
-void xaga_dump_dsi(void)
+void mtk_dump_dsi(void)
 {
 	void __iomem *dsi = ioremap(0x14017000, 0x1000);
 
 	if (!dsi)
 		return;
-	pr_err("XAGA-DSI DSI START=0x%08x INTSTA=0x%08x CON=0x%08x MODE=0x%08x TXRX=0x%08x PSCTRL=0x%08x SIZE_CON=0x%08x VM_CMD=0x%08x\n",
+	pr_err("MTK-DSI DSI START=0x%08x INTSTA=0x%08x CON=0x%08x MODE=0x%08x TXRX=0x%08x PSCTRL=0x%08x SIZE_CON=0x%08x VM_CMD=0x%08x\n",
 	       readl(dsi + 0x00), readl(dsi + 0x0c), readl(dsi + 0x10),
 	       readl(dsi + 0x14), readl(dsi + 0x18), readl(dsi + 0x1c),
 	       readl(dsi + 0x38), readl(dsi + 0x200));
 	iounmap(dsi);
 }
-/* ============ end XAGA dumps ============ */
+/* ============ end RUBENS dumps ============ */
 
 static int mtk_drm_kms_init(struct drm_device *drm)
 {
@@ -4721,23 +4668,6 @@ static int mtk_drm_kms_init(struct drm_device *drm)
 	drm->mode_config.max_width = 4096;
 	drm->mode_config.max_height = 4096;
 	drm->mode_config.funcs = &mtk_drm_mode_config_funcs;
-
-	/*
-	 * Start the display's multimedia DVFS client before any CRTC or
-	 * worker thread exists.  VCORE is shared with the codecs and the
-	 * pixel clock vote is taken as early as the first enable, so a
-	 * failure here - an unusable OPP table, a deferred DVFSRC provider -
-	 * aborts the bind while the unwind below is still trivial.
-	 */
-	if (mtk_drm_helper_get_opt(private->helper_opt,
-			MTK_DRM_OPT_MMDVFS_SUPPORT)) {
-		ret = mtk_drm_mmdvfs_init(drm->dev);
-		if (ret) {
-			dev_err(drm->dev, "Failed to initialize mmdvfs: %d\n",
-				ret);
-			goto err_config_cleanup;
-		}
-	}
 
 	ret = component_bind_all(drm->dev, drm);
 	if (ret)
@@ -4837,15 +4767,18 @@ static int mtk_drm_kms_init(struct drm_device *drm)
 #endif
 	disp_dbg_init(drm);
 	PanelMaster_Init(drm);
+	if (mtk_drm_helper_get_opt(private->helper_opt,
+			MTK_DRM_OPT_MMDVFS_SUPPORT))
+		mtk_drm_mmdvfs_init(drm->dev);
 	DDPINFO("%s-\n", __func__);
 	mtk_drm_init_dummy_table(private);
 
-	pr_err("XAGA-STAGE kms_init: BEFORE first_enable (LK handoff state)\n");
+	pr_err("MTK-STAGE kms_init: BEFORE first_enable (LK handoff state)\n");
 	{
 		void __iomem *dsc = ioremap(0x14015000, 0x1000);
 		void __iomem *dsi = ioremap(0x14017000, 0x1000);
 
-		pr_err("XAGA-DSC[handoff] CON=0x%08x INTSTA=0x%08x DSI_INTSTA=0x%08x\n",
+		pr_err("MTK-DSC[handoff] CON=0x%08x INTSTA=0x%08x DSI_INTSTA=0x%08x\n",
 		       readl(dsc + 0x00), readl(dsc + 0x08),
 		       readl(dsi + 0x0c));
 		iounmap(dsc);
@@ -4853,8 +4786,8 @@ static int mtk_drm_kms_init(struct drm_device *drm)
 	}
 	mtk_drm_first_enable(drm);
 
-	pr_err("XAGA-STAGE kms_init done, first_enable done\n");
-	xaga_dump_disp("kms_init_done");
+	pr_err("MTK-STAGE kms_init done, first_enable done\n");
+	mtk_dump_disp("kms_init_done");
 
 	/*
 	 * When kernel init, SMI larb will get once for keeping
@@ -4873,7 +4806,6 @@ put_dma_dev:
 err_component_unbind:
 	component_unbind_all(drm->dev, drm);
 err_config_cleanup:
-	mtk_drm_mmdvfs_exit(drm->dev);
 	drm_mode_config_cleanup(drm);
 
 	return ret;
@@ -4891,9 +4823,6 @@ static void mtk_drm_kms_deinit(struct drm_device *drm)
 	//drm_vblank_cleanup(drm);
 	component_unbind_all(drm->dev, drm);
 	drm_mode_config_cleanup(drm);
-
-	/* No CRTC left that could still vote for a clock step. */
-	mtk_drm_mmdvfs_exit(drm->dev);
 
 	disp_dbg_deinit();
 	PanelMaster_Deinit();
@@ -5174,12 +5103,6 @@ static void mtk_drm_unbind(struct device *dev)
 	drm_dev_unregister(private->drm);
 	drm_dev_put(private->drm);
 	private->drm = NULL;
-
-	/*
-	 * Drop the DVFSRC client with the CRTCs it belongs to, so a later
-	 * bind reads the tables again instead of reusing stale requests.
-	 */
-	mtk_drm_mmdvfs_exit(dev);
 }
 
 static const struct component_master_ops mtk_drm_ops = {
@@ -5679,7 +5602,7 @@ static int mtk_drm_probe(struct platform_device *pdev)
 	disp_dbg_probe();
 	PanelMaster_probe();
 	DDPINFO("%s+\n", __func__);
-	dev_err(dev, "XAGA: mtk_drm_probe enter node=%s\n",
+	dev_err(dev, "RUBENS: mtk_drm_probe enter node=%s\n",
 		dev->of_node ? dev->of_node->full_name : "(null)");
 
 	//drm_debug = 0x2; /* DRIVER messages */
@@ -5688,7 +5611,7 @@ static int mtk_drm_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	private->data = of_device_get_match_data(dev);
-	dev_err(dev, "XAGA: of_device_get_match_data=%px\n", private->data);
+	dev_err(dev, "RUBENS: of_device_get_match_data=%px\n", private->data);
 
 	private->reg_data = mtk_ddp_get_mmsys_reg_data(private->data->mmsys_id);
 	if (IS_ERR(private->reg_data)) {
@@ -5696,7 +5619,7 @@ static int mtk_drm_probe(struct platform_device *pdev)
 		DDPPR_ERR("Failed to get mmsys register data: %d\n", ret);
 		return ret;
 	}
-	dev_info(dev, "XAGA-DRM: reg_data ok\n");
+	dev_info(dev, "MTK-DRM: reg_data ok\n");
 
 	mutex_init(&private->commit.lock);
 	INIT_WORK(&private->commit.work, mtk_atomic_work);
@@ -5737,7 +5660,7 @@ static int mtk_drm_probe(struct platform_device *pdev)
 		return ret;
 	}
 	private->config_regs_pa = mem->start;
-	dev_info(dev, "XAGA-DRM: config_regs ok\n");
+	dev_info(dev, "MTK-DRM: config_regs ok\n");
 
 	if (dispsys_num <= 1)
 		goto SKIP_SIDE_DISP;
@@ -5801,7 +5724,7 @@ SKIP_SIDE_DISP:
 		}
 		of_node_put(infra_node);
 	}
-	dev_info(dev, "XAGA-DRM: infra_ao_mem ok\n");
+	dev_info(dev, "MTK-DRM: infra_ao_mem ok\n");
 
 	pm_runtime_enable(dev);
 	if (side_dev)
@@ -5918,7 +5841,7 @@ SKIP_SIDE_DISP:
 		ret = -ENODEV;
 		goto err_node;
 	}
-	dev_info(dev, "XAGA-DRM: mutex_node ok\n");
+	dev_info(dev, "MTK-DRM: mutex_node ok\n");
 
 	platform_set_drvdata(pdev, private);
 
@@ -5926,7 +5849,7 @@ SKIP_SIDE_DISP:
 	if (ret)
 		dev_warn(dev, "Failed to remove conflicting framebuffers: %d\n", ret);
 
-	pr_err("XAGA-STAGE probe: comps collected, master_add next\n");
+	pr_err("MTK-STAGE probe: comps collected, master_add next\n");
 
 	ret = component_master_add_with_match(dev, &mtk_drm_ops, match);
 	DDPINFO("%s- ret:%d\n", __func__, ret);
@@ -6157,23 +6080,23 @@ static int __init mtk_drm_init(void)
 #endif
 
 	DDPINFO("%s+\n", __func__);
-	pr_info("XAGA-DRM: mtk_drm_init enter\n");
+	pr_info("MTK-DRM: mtk_drm_init enter\n");
 	for (i = 0; i < ARRAY_SIZE(mtk_drm_drivers); i++) {
 		DDPINFO("%s register %s driver\n",
 			__func__, mtk_drm_drivers[i]->driver.name);
-		pr_info("XAGA-DRM: registering %s\n",
+		pr_info("MTK-DRM: registering %s\n",
 			mtk_drm_drivers[i]->driver.name);
 		ret = platform_driver_register(mtk_drm_drivers[i]);
 		if (ret < 0) {
 			DDPPR_ERR("Failed to register %s driver: %d\n",
 				  mtk_drm_drivers[i]->driver.name, ret);
-			pr_err("XAGA-DRM: failed to register %s: %d\n",
+			pr_err("MTK-DRM: failed to register %s: %d\n",
 			       mtk_drm_drivers[i]->driver.name, ret);
 			goto err;
 		}
 	}
 	DDPINFO("%s-\n", __func__);
-	pr_info("XAGA-DRM: mtk_drm_init done\n");
+	pr_info("MTK-DRM: mtk_drm_init done\n");
 
 	return 0;
 

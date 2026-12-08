@@ -16,8 +16,6 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/pm_wakeirq.h>
-#include <linux/power_supply.h>
-#include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
 #include <linux/usb/tcpci.h>
@@ -48,14 +46,10 @@
 #define MT6375_NORMAL_RP_DUTY 330
 
 struct mt6375_priv {
-	struct device *dev;
-	struct regulator *vbus;
-	struct power_supply *charger;
-	u32 default_current_limit;
-	bool vbus_on;
-	bool power_fault;
-	struct tcpci *tcpci;
-	struct tcpci_data tcpci_data;
+    struct device *dev;
+    struct regulator *vbus;
+    struct tcpci *tcpci;
+    struct tcpci_data tcpci_data;
 };
 
 static int mt6375_write16(struct regmap *regmap, unsigned int reg, u16 val)
@@ -165,154 +159,27 @@ static int mt6375_start_drp_toggling(struct tcpci *tcpci,
     return regmap_write(data->regmap, MT6375_REG_LPWRCTRL3, 0xD8);
 }
 
-static int mt6375_get_current_limit(struct tcpci *tcpci, struct tcpci_data *data)
-{
-	struct mt6375_priv *priv = container_of(data, struct mt6375_priv, tcpci_data);
-
-	/*
-	 * A default Type-C Rp source gives no USB-PD entitlement.  Some boards
-	 * have legacy chargers which only expose this default Rp and rely on the
-	 * board default current limit instead of BC1.2 detection.
-	 */
-	if (priv->default_current_limit)
-		return priv->default_current_limit / 1000;
-
-	return 100;
-}
-
-static int mt6375_set_current_limit(struct tcpci *tcpci, struct tcpci_data *data,
-				    u32 max_ma, u32 mv)
-{
-	struct mt6375_priv *priv = container_of(data, struct mt6375_priv, tcpci_data);
-	union power_supply_propval value;
-	int ret;
-
-	/* MT6375 direct-charge input: 5 V and 9 V fixed PDOs. */
-	if (mv && mv != 5000 && mv != 9000)
-		return -EINVAL;
-	if (!mv || max_ma < 100)
-		value.intval = 0;
-	else
-		value.intval = min(max_ma, 3225U) * 1000;
-	ret = power_supply_set_property(priv->charger,
-					POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT, &value);
-	if (ret)
-		return ret;
-
-	if (!mv)
-		return 0;
-
-	/*
-	 * Keep enough input headroom for the negotiated VBUS.  On 5 V keep
-	 * the existing 4.4 V MIVR; on 9 V use 8.5 V for cable drop.
-	 */
-	value.intval = mv > 5000 ? mv - 500 : 4400;
-	return power_supply_set_property(priv->charger,
-					POWER_SUPPLY_PROP_INPUT_VOLTAGE_LIMIT, &value);
-}
-
-/* TCPM serializes callbacks. Only this consumer owns the boost enable vote. */
-static int mt6375_set_managed_vbus(struct mt6375_priv *priv, bool source, bool sink)
-{
-	struct regmap *map = priv->tcpci_data.regmap;
-	union power_supply_propval value = { .intval = 0 };
-	unsigned int status;
-	int ret, cleanup;
-
-	if (source && sink)
-		return -EINVAL;
-	if (priv->power_fault && (source || sink))
-		return -EIO;
-
-	if (!source && priv->vbus_on) {
-		ret = regulator_disable(priv->vbus);
-		if (ret)
-			goto fault;
-		priv->vbus_on = false;
-	}
-	if (!source) {
-		ret = regmap_write(map, TCPC_COMMAND, TCPC_CMD_DISABLE_SRC_VBUS);
-		if (ret)
-			goto fault;
-	}
-	if (!sink) {
-		ret = regmap_write(map, TCPC_COMMAND, TCPC_CMD_DISABLE_SINK_VBUS);
-		if (ret)
-			goto fault;
-		ret = power_supply_set_property(priv->charger, POWER_SUPPLY_PROP_ONLINE, &value);
-		if (ret)
-			goto fault;
-	}
-	if (source && !priv->vbus_on) {
-		/* Independent of the PMIC ADC check; propagate failed status reads. */
-		ret = regmap_read(map, TCPC_POWER_STATUS, &status);
-		if (ret)
-			return ret;
-		if (status & TCPC_POWER_STATUS_VBUS_PRES)
-			return -EBUSY;
-		ret = regulator_enable(priv->vbus);
-		if (ret)
-			return ret;
-		priv->vbus_on = true;
-		ret = regmap_write(map, TCPC_COMMAND, TCPC_CMD_SRC_VBUS_DEFAULT);
-		if (ret) {
-			cleanup = regulator_disable(priv->vbus);
-			if (!cleanup)
-				priv->vbus_on = false;
-			goto fault;
-		}
-	}
-	if (sink) {
-		ret = regulator_is_enabled(priv->vbus);
-		if (ret) {
-			if (ret > 0)
-				ret = -EBUSY;
-			goto fault;
-		}
-		ret = regmap_write(map, TCPC_COMMAND, TCPC_CMD_SINK_VBUS);
-		if (ret)
-			goto fault;
-		value.intval = 1;
-		ret = power_supply_set_property(priv->charger, POWER_SUPPLY_PROP_ONLINE, &value);
-		if (ret) {
-			regmap_write(map, TCPC_COMMAND, TCPC_CMD_DISABLE_SINK_VBUS);
-			value.intval = 0;
-			power_supply_set_property(priv->charger, POWER_SUPPLY_PROP_ONLINE, &value);
-			goto fault;
-		}
-	}
-	/* Entire command sequence handled here; bypass the generic TCPCI writes. */
-	return 1;
-fault:
-	priv->power_fault = true;
-	dev_err(priv->dev, "VBUS transition failed: %d; further power-on blocked\n", ret);
-	return ret;
-}
-
 static int mt6375_set_vbus(struct tcpci *tcpci, struct tcpci_data *data,
-			   bool source, bool sink)
+                           bool source, bool sink)
 {
-	struct mt6375_priv *priv = container_of(data, struct mt6375_priv,
-					    tcpci_data);
-	int ret;
+    struct mt6375_priv *priv = container_of(data, struct mt6375_priv,
+                                            tcpci_data);
+    int ret;
 
-	if (priv->charger)
-		return mt6375_set_managed_vbus(priv, source, sink);
+    if (!priv->vbus)
+        return 0;
 
-	if (!priv->vbus)
-		return 0;
+    ret = regulator_is_enabled(priv->vbus);
+    if (ret < 0)
+        return ret;
 
-	ret = regulator_is_enabled(priv->vbus);
-	if (ret < 0)
-		return ret;
+    if (ret && !source)
+        return regulator_disable(priv->vbus);
 
-	if (ret && !source)
-		return regulator_disable(priv->vbus);
+    if (!ret && source)
+        return regulator_enable(priv->vbus);
 
-	if (!ret && source)
-		return regulator_enable(priv->vbus);
-
-	return 0;
+    return 0;
 }
 
 static irqreturn_t mt6375_irq_handler(int irq, void *dev_id)
@@ -329,71 +196,51 @@ static void mt6375_unregister_tcpci_port(void *tcpci)
 
 static int mt6375_tcpc_probe(struct platform_device *pdev)
 {
-	struct mt6375_priv *priv;
-	struct device *dev = &pdev->dev;
-	int irq, ret;
+    struct mt6375_priv *priv;
+    struct device *dev = &pdev->dev;
+    int irq, ret;
 
-	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
-	if (!priv)
-		return -ENOMEM;
+    priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
+    if (!priv)
+        return -ENOMEM;
 
-	priv->dev = dev;
+    priv->dev = dev;
 
-	device_property_read_u32(dev, "mediatek,default-sink-current-microamp",
-				 &priv->default_current_limit);
+    priv->tcpci_data.regmap = dev_get_regmap(dev->parent, NULL);
+    if (!priv->tcpci_data.regmap)
+        return dev_err_probe(dev, -ENODEV, "Failed to get parent regmap\n");
 
-	priv->tcpci_data.regmap = dev_get_regmap(dev->parent, NULL);
-	if (!priv->tcpci_data.regmap)
-		return dev_err_probe(dev, -ENODEV, "Failed to get parent regmap\n");
+    irq = platform_get_irq_byname(pdev, "PD_IRQB");
+    if (irq < 0)
+        return irq;
 
-	irq = platform_get_irq_byname(pdev, "PD_IRQB");
-	if (irq < 0)
-		return irq;
+    priv->tcpci_data.auto_discharge_disconnect = 1;
+    priv->tcpci_data.init = mt6375_tcpc_init;
+    priv->tcpci_data.start_drp_toggling = mt6375_start_drp_toggling;
 
-	priv->tcpci_data.auto_discharge_disconnect = 1;
-	priv->tcpci_data.init = mt6375_tcpc_init;
-	priv->tcpci_data.start_drp_toggling = mt6375_start_drp_toggling;
+    priv->vbus = devm_regulator_get_optional(dev, "vbus");
+    if (!IS_ERR(priv->vbus))
+        priv->tcpci_data.set_vbus = mt6375_set_vbus;
 
-	priv->vbus = devm_regulator_get_optional(dev, "vbus");
-	if (IS_ERR(priv->vbus)) {
-		ret = PTR_ERR(priv->vbus);
-		if (ret != -ENODEV)
-			return dev_err_probe(dev, ret, "Failed to get VBUS regulator\n");
-		priv->vbus = NULL;
-	}
-	if (device_property_present(dev, "power-supplies")) {
-		if (!priv->vbus)
-			return dev_err_probe(dev, -EINVAL, "Managed port needs VBUS regulator\n");
-		priv->charger = devm_power_supply_get_by_reference(dev, "power-supplies");
-		if (IS_ERR(priv->charger))
-			return dev_err_probe(dev, PTR_ERR(priv->charger), "Charger unavailable\n");
-		if (!priv->charger)
-			return -EPROBE_DEFER;
-		priv->tcpci_data.set_current_limit = mt6375_set_current_limit;
-		priv->tcpci_data.get_current_limit = mt6375_get_current_limit;
-	}
-	if (priv->vbus)
-		priv->tcpci_data.set_vbus = mt6375_set_vbus;
+    priv->tcpci = tcpci_register_port(dev, &priv->tcpci_data);
+    if (IS_ERR(priv->tcpci))
+        return dev_err_probe(dev, PTR_ERR(priv->tcpci),
+                             "Failed to register tcpci port\n");
 
-	priv->tcpci = tcpci_register_port(dev, &priv->tcpci_data);
-	if (IS_ERR(priv->tcpci))
-		return dev_err_probe(dev, PTR_ERR(priv->tcpci),
-				     "Failed to register tcpci port\n");
+    ret = devm_add_action_or_reset(dev, mt6375_unregister_tcpci_port,
+                                   priv->tcpci);
+    if (ret)
+        return ret;
 
-	ret = devm_add_action_or_reset(dev, mt6375_unregister_tcpci_port,
-				       priv->tcpci);
-	if (ret)
-		return ret;
+    ret = devm_request_threaded_irq(dev, irq, NULL, mt6375_irq_handler,
+                                    IRQF_ONESHOT, dev_name(dev), priv);
+    if (ret)
+        return dev_err_probe(dev, ret, "Failed to request irq\n");
 
-	ret = devm_request_threaded_irq(dev, irq, NULL, mt6375_irq_handler,
-					IRQF_ONESHOT, dev_name(dev), priv);
-	if (ret)
-		return dev_err_probe(dev, ret, "Failed to request irq\n");
+    device_init_wakeup(dev, true);
+    dev_pm_set_wake_irq(dev, irq);
 
-	device_init_wakeup(dev, true);
-	dev_pm_set_wake_irq(dev, irq);
-
-	return 0;
+    return 0;
 }
 
 static void mt6375_tcpc_remove(struct platform_device *pdev)

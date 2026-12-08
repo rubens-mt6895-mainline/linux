@@ -3,7 +3,7 @@
  * Copyright (c) 2019 MediaTek Inc.
  *
  * Ported (GE subset) from drivers/gpu/mediatek/ged/src/ged_main.c
- * (crdroid-16-xaga).  Only the gralloc-extra (GE) bridge commands are kept;
+ * (crdroid-16-rubens).  Only the gralloc-extra (GE) bridge commands are kept;
  * the GPU DVFS / 3D-fence / event-bridge commands are intentionally omitted
  * because they belong to the GPU stack and this driver must not touch it.
  *

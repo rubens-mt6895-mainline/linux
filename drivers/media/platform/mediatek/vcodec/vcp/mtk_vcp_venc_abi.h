@@ -10,7 +10,7 @@
 #define VCP_CODEC_HEVC_ENCODER 14
 /* Codec ids are vendor enum mtk_codec_type (mtk_vcodec_drv.h), shared with
  * the decoder ABI: VENC_H264=13, VENC_H265=14, VENC_HEIF=15, VENC_VP8=16,
- * VENC_MPEG4=17, VENC_HYBRID_H264=18, VENC_H263=19. Verified on xaga by
+ * VENC_MPEG4=17, VENC_HYBRID_H264=18, VENC_H263=19. Verified on rubens by
  * observing the firmware CHECK_ID probe order 0x11,0x13,0xd,0xe,0xf and
  * per-format INIT confirmation replies.
  */

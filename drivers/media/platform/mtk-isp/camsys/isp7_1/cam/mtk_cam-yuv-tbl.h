@@ -12,31 +12,31 @@
 #ifndef _MTK_CAM_YUV_TBL_H
 #define _MTK_CAM_YUV_TBL_H
 
-static const u32 xaga_yuv_main_0[23] = {
+static const u32 rubens_yuv_main_0[23] = {
 	0x2002c006, 0x1433963f, 0x08601600, 0x07fefb30, 0x0361124f, 0x0039eaa1, 0x08421000, 0x81028000,
 	0x000000a7, 0xecd88800, 0x2368235c, 0x00235089, 0x00e61e14, 0x00000000, 0x0000000f, 0x00004bfe,
 	0x0000000f, 0x00000410, 0x00000000, 0x00000000, 0x00000000, 0x00014f53, 0x00000210,
 };
 
-static const u32 xaga_yuv_main_1[4] = {
+static const u32 rubens_yuv_main_1[4] = {
 	0x00007894, 0x000000c0, 0x00ff7286, 0x00001100,
 };
 
-static const u32 xaga_yuv_main_2[15] = {
+static const u32 rubens_yuv_main_2[15] = {
 	0x06c80910, 0x06b8035c, 0x400008f5, 0x00ffc080, 0x00000800, 0x00000800, 0x00000000, 0x00000000,
 	0x00000000, 0x00000000, 0x0000130d, 0x0000130d, 0x00001c98, 0x00001c19, 0x0d901220,
 };
 
-static const u32 xaga_yuv_main_3[9] = {
+static const u32 rubens_yuv_main_3[9] = {
 	0x1f6302ab, 0x00001ff2, 0x026f1fc1, 0x00001fd0, 0x1f721fdd, 0x000002b1, 0x00000049, 0x0fdf0020,
 	0x1ce729ce,
 };
 
-static const u32 xaga_yuv_main_4[3] = {
+static const u32 rubens_yuv_main_4[3] = {
 	0x001f01a0, 0x090f0000, 0x000006c8,
 };
 
-static const u32 xaga_yuv_main_5[257] = {
+static const u32 rubens_yuv_main_5[257] = {
 	0x00000000, 0x0000000a, 0x00000014, 0x00000020, 0x0000002c, 0x00000036, 0x00000040, 0x0000004a,
 	0x00000054, 0x0000005c, 0x00000064, 0x0000006e, 0x00000078, 0x00000080, 0x00000088, 0x00000092,
 	0x0000009c, 0x000000a4, 0x000000ac, 0x000000b4, 0x000000bc, 0x000000c2, 0x000000c8, 0x000000d0,
@@ -72,20 +72,20 @@ static const u32 xaga_yuv_main_5[257] = {
 	0x000f07fe,
 };
 
-static const u32 xaga_yuv_main_6[6] = {
+static const u32 rubens_yuv_main_6[6] = {
 	0x012d0099, 0x0000003a, 0x075607aa, 0x00000100, 0x072a0100, 0x000007d6,
 };
 
-static const u32 xaga_yuv_main_7[2] = {
+static const u32 rubens_yuv_main_7[2] = {
 	0x00000001, 0x0000000f,
 };
 
-static const u32 xaga_yuv_main_8[9] = {
+static const u32 rubens_yuv_main_8[9] = {
 	0x000000a3, 0x06c80910, 0x01000100, 0x0001c3f9, 0x00025c05, 0x00000000, 0x00071e4c, 0x00000000,
 	0x0006d2f2,
 };
 
-static const u32 xaga_yuv_main_9[324] = {
+static const u32 rubens_yuv_main_9[324] = {
 	0x00000000, 0x00000000, 0x00000000, 0x24406c80, 0x00000000, 0x88000000, 0xffff8ca8, 0x02400000,
 	0x020100a0, 0x10068240, 0x320ff000, 0x00200000, 0x00000388, 0x90ab8000, 0x657b8000, 0x8ac08000,
 	0xa0ff8000, 0x77828000, 0x1e6d8000, 0x92e28000, 0x50ff8000, 0x00000000, 0x0000001a, 0x00000033,
@@ -129,12 +129,12 @@ static const u32 xaga_yuv_main_9[324] = {
 	0x00000000, 0x243c6c70, 0x0b08ff00, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_10[9] = {
+static const u32 rubens_yuv_main_10[9] = {
 	0x1f90027a, 0x00001ff6, 0x024f1fd3, 0x00001fde, 0x1f9a1fe7, 0x0000027f, 0x00000049, 0x0fdf0020,
 	0x1ce729ce,
 };
 
-static const u32 xaga_yuv_main_11[257] = {
+static const u32 rubens_yuv_main_11[257] = {
 	0x00000000, 0x0000001a, 0x00000033, 0x00000047, 0x00000057, 0x00000065, 0x00000071, 0x0000007c,
 	0x00000087, 0x00000090, 0x00000099, 0x000000a2, 0x000000aa, 0x000000b1, 0x000000b9, 0x000000c0,
 	0x000000c6, 0x000000cd, 0x000000d3, 0x000000d9, 0x000000df, 0x000000e5, 0x000000eb, 0x000000f0,
@@ -170,120 +170,120 @@ static const u32 xaga_yuv_main_11[257] = {
 	0x000f07fe,
 };
 
-static const u32 xaga_yuv_main_12[6] = {
+static const u32 rubens_yuv_main_12[6] = {
 	0x012d0099, 0x0000003a, 0x075607aa, 0x00000100, 0x072a0100, 0x000007d6,
 };
 
-static const u32 xaga_yuv_main_13[4] = {
+static const u32 rubens_yuv_main_13[4] = {
 	0x00000000, 0x0000000f, 0x121f0000, 0x0d8f0000,
 };
 
-static const u32 xaga_yuv_main_14[9] = {
+static const u32 rubens_yuv_main_14[9] = {
 	0x17170000, 0x0d901220, 0x059c0780, 0x00013555, 0x0001354e, 0x00000000, 0x00005beb, 0x00000001,
 	0x000059e3,
 };
 
-static const u32 xaga_yuv_main_15[9] = {
+static const u32 rubens_yuv_main_15[9] = {
 	0x1e1e0000, 0x0d901220, 0x03600480, 0x0002038e, 0x0002025f, 0x00000001, 0x00004247, 0x00000001,
 	0x000040e0,
 };
 
-static const u32 xaga_yuv_main_16[9] = {
+static const u32 rubens_yuv_main_16[9] = {
 	0x00000007, 0x0d901220, 0x059c0780, 0x00000000, 0x00025a77, 0x00000000, 0x0007ff55, 0x00069ee6,
 	0x00069f0f,
 };
 
-static const u32 xaga_yuv_main_17[9] = {
+static const u32 rubens_yuv_main_17[9] = {
 	0x00000007, 0x0d901220, 0x03600480, 0x00000000, 0x00030144, 0x00000000, 0x0006027c, 0x0003f8f0,
 	0x0003fb48,
 };
 
-static const u32 xaga_yuv_main_18[9] = {
+static const u32 rubens_yuv_main_18[9] = {
 	0x00000017, 0x059c0780, 0x02ce03c0, 0x00000000, 0x00040000, 0x00000000, 0x00040000, 0x00080000,
 	0x00080000,
 };
 
-static const u32 xaga_yuv_main_19[9] = {
+static const u32 rubens_yuv_main_19[9] = {
 	0x00000007, 0x059c0780, 0x02ce03c0, 0x00000000, 0x00020000, 0x00000000, 0x00040000, 0x00080000,
 	0x00080000,
 };
 
-static const u32 xaga_yuv_main_20[4] = {
+static const u32 rubens_yuv_main_20[4] = {
 	0x0010059c, 0x077f0000, 0xffff0000, 0x00000164,
 };
 
-static const u32 xaga_yuv_main_21[4] = {
+static const u32 rubens_yuv_main_21[4] = {
 	0x001002ce, 0x077f0000, 0xffff0000, 0x00000164,
 };
 
-static const u32 xaga_yuv_main_22[4] = {
+static const u32 rubens_yuv_main_22[4] = {
 	0x00100360, 0x047f0000, 0xffff0000, 0x000000e0,
 };
 
-static const u32 xaga_yuv_main_23[4] = {
+static const u32 rubens_yuv_main_23[4] = {
 	0x001001b0, 0x047f0000, 0xffff0000, 0x000000e0,
 };
 
-static const u32 xaga_yuv_main_24[3] = {
+static const u32 rubens_yuv_main_24[3] = {
 	0x03bf0000, 0x059b0000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_25[3] = {
+static const u32 rubens_yuv_main_25[3] = {
 	0x03bf0000, 0x059b0000, 0x00000001,
 };
 
-static const u32 xaga_yuv_main_26[3] = {
+static const u32 rubens_yuv_main_26[3] = {
 	0x01df0000, 0x02cd0000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_27[3] = {
+static const u32 rubens_yuv_main_27[3] = {
 	0x01df0000, 0x02cd0000, 0x00000001,
 };
 
-static const u32 xaga_yuv_main_28[3] = {
+static const u32 rubens_yuv_main_28[3] = {
 	0x023f0000, 0x035f0000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_29[3] = {
+static const u32 rubens_yuv_main_29[3] = {
 	0x023f0000, 0x035f0000, 0x00000001,
 };
 
-static const u32 xaga_yuv_main_30[1] = {
+static const u32 rubens_yuv_main_30[1] = {
 	0x000c0000,
 };
 
-static const u32 xaga_yuv_main_31[1] = {
+static const u32 rubens_yuv_main_31[1] = {
 	0x000c0000,
 };
 
-static const u32 xaga_yuv_main_32[1] = {
+static const u32 rubens_yuv_main_32[1] = {
 	0x000c0000,
 };
 
-static const u32 xaga_yuv_main_33[1] = {
+static const u32 rubens_yuv_main_33[1] = {
 	0x000c0000,
 };
 
-static const u32 xaga_yuv_main_34[1] = {
+static const u32 rubens_yuv_main_34[1] = {
 	0x12200d90,
 };
 
-static const u32 xaga_yuv_main_35[9] = {
+static const u32 rubens_yuv_main_35[9] = {
 	0x01010007, 0x059c0780, 0x01b00240, 0x0004cccd, 0x0004d039, 0x00000000, 0x00059a5a, 0x00000000,
 	0x000597c2,
 };
 
-static const u32 xaga_yuv_main_36[9] = {
+static const u32 rubens_yuv_main_36[9] = {
 	0x000000a3, 0x059c0780, 0x01de0280, 0x00055555, 0x0005536f, 0x00000000, 0x00055416, 0x00000000,
 	0x0005579b,
 };
 
-static const u32 xaga_yuv_main_37[9] = {
+static const u32 rubens_yuv_main_37[9] = {
 	0x000000a3, 0x059c0780, 0x01de0280, 0x00055555, 0x0005536f, 0x00000000, 0x00055416, 0x00000000,
 	0x000556f1,
 };
 
-static const u32 xaga_yuv_main_38[35] = {
+static const u32 rubens_yuv_main_38[35] = {
 	0x00200010, 0x00400030, 0x00600050, 0x00800070, 0x00a00090, 0x00c000b0, 0x00e000d0, 0x010000f0,
 	0x01200110, 0x01400130, 0x01600150, 0x01800170, 0x01a00190, 0x01c001b0, 0x01e001d0, 0x020001f0,
 	0x02200210, 0x02400230, 0x02600250, 0x02800270, 0x02a00290, 0x02c002b0, 0x02e002d0, 0x030002f0,
@@ -291,11 +291,11 @@ static const u32 xaga_yuv_main_38[35] = {
 	0x00001010, 0x00000000, 0x00000001,
 };
 
-static const u32 xaga_yuv_main_39[2] = {
+static const u32 rubens_yuv_main_39[2] = {
 	0x028001de, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_40[35] = {
+static const u32 rubens_yuv_main_40[35] = {
 	0x00200010, 0x00400030, 0x00600050, 0x00800070, 0x00a00090, 0x00c000b0, 0x00e000d0, 0x010000f0,
 	0x01200110, 0x01400130, 0x01600150, 0x01800170, 0x01a00190, 0x01c001b0, 0x01e001d0, 0x020001f0,
 	0x02200210, 0x02400230, 0x02600250, 0x02800270, 0x02a00290, 0x02c002b0, 0x02e002d0, 0x030002f0,
@@ -303,11 +303,11 @@ static const u32 xaga_yuv_main_40[35] = {
 	0x00001010, 0x00000000, 0x00000001,
 };
 
-static const u32 xaga_yuv_main_41[2] = {
+static const u32 rubens_yuv_main_41[2] = {
 	0x0780059c, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_42[35] = {
+static const u32 rubens_yuv_main_42[35] = {
 	0x00200010, 0x00400030, 0x00600050, 0x00800070, 0x00a00090, 0x00c000b0, 0x00e000d0, 0x010000f0,
 	0x01200110, 0x01400130, 0x01600150, 0x01800170, 0x01a00190, 0x01c001b0, 0x01e001d0, 0x020001f0,
 	0x02200210, 0x02400230, 0x02600250, 0x02800270, 0x02a00290, 0x02c002b0, 0x02e002d0, 0x030002f0,
@@ -315,213 +315,213 @@ static const u32 xaga_yuv_main_42[35] = {
 	0x00001010, 0x00000000, 0x00000001,
 };
 
-static const u32 xaga_yuv_main_43[2] = {
+static const u32 rubens_yuv_main_43[2] = {
 	0x028001de, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_44[4] = {
+static const u32 rubens_yuv_main_44[4] = {
 	0xe9000000, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_45[4] = {
+static const u32 rubens_yuv_main_45[4] = {
 	0x0000095f, 0x0000059b, 0x00000960, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_46[1] = {
+static const u32 rubens_yuv_main_46[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_47[1] = {
+static const u32 rubens_yuv_main_47[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_48[4] = {
+static const u32 rubens_yuv_main_48[4] = {
 	0xe9349680, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_49[4] = {
+static const u32 rubens_yuv_main_49[4] = {
 	0x0000095f, 0x000002cd, 0x00000960, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_50[1] = {
+static const u32 rubens_yuv_main_50[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_51[1] = {
+static const u32 rubens_yuv_main_51[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_52[4] = {
+static const u32 rubens_yuv_main_52[4] = {
 	0xe4c00000, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_53[4] = {
+static const u32 rubens_yuv_main_53[4] = {
 	0x0000059f, 0x0000035f, 0x000005a0, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_54[1] = {
+static const u32 rubens_yuv_main_54[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_55[1] = {
+static const u32 rubens_yuv_main_55[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_56[4] = {
+static const u32 rubens_yuv_main_56[4] = {
 	0xe4d2fc00, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_57[4] = {
+static const u32 rubens_yuv_main_57[4] = {
 	0x0000059f, 0x000001af, 0x000005a0, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_58[1] = {
+static const u32 rubens_yuv_main_58[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_59[1] = {
+static const u32 rubens_yuv_main_59[1] = {
 	0x00000000,
 };
 
-static const u32 xaga_yuv_main_60[4] = {
+static const u32 rubens_yuv_main_60[4] = {
 	0xe8200000, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_61[4] = {
+static const u32 rubens_yuv_main_61[4] = {
 	0x0000059f, 0x000002cd, 0x000005a0, 0x00400000,
 };
 
-static const u32 xaga_yuv_main_62[4] = {
+static const u32 rubens_yuv_main_62[4] = {
 	0xe82fc6c0, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_63[4] = {
+static const u32 rubens_yuv_main_63[4] = {
 	0x0000059f, 0x00000166, 0x000005a0, 0x00400000,
 };
 
-static const u32 xaga_yuv_main_64[4] = {
+static const u32 rubens_yuv_main_64[4] = {
 	0xe7100000, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_65[4] = {
+static const u32 rubens_yuv_main_65[4] = {
 	0x0000027f, 0x000001dd, 0x00000280, 0x00400000,
 };
 
-static const u32 xaga_yuv_main_66[4] = {
+static const u32 rubens_yuv_main_66[4] = {
 	0xe714ab00, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_67[4] = {
+static const u32 rubens_yuv_main_67[4] = {
 	0x0000027f, 0x000000ee, 0x00000280, 0x00400000,
 };
 
-static const u32 xaga_yuv_main_68[4] = {
+static const u32 rubens_yuv_main_68[4] = {
 	0xc1ae0000, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_69[4] = {
+static const u32 rubens_yuv_main_69[4] = {
 	0x000001ff, 0x000000ff, 0x00000200, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_70[4] = {
+static const u32 rubens_yuv_main_70[4] = {
 	0xe75c0000, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_71[4] = {
+static const u32 rubens_yuv_main_71[4] = {
 	0x0000023f, 0x000001af, 0x00000240, 0x00400000,
 };
 
-static const u32 xaga_yuv_main_72[4] = {
+static const u32 rubens_yuv_main_72[4] = {
 	0xc1d07568, 0x00000003, 0x00000000, 0x00000000,
 };
 
-static const u32 xaga_yuv_main_73[4] = {
+static const u32 rubens_yuv_main_73[4] = {
 	0x00000043, 0x00000000, 0x00000044, 0x00000000,
 };
 
-struct xaga_yuv_main_block {
+struct rubens_yuv_main_block {
 	u16 off;
 	u16 cnt;
 	const u32 *vals;
 };
 
-static const struct xaga_yuv_main_block xaga_yuv_main_tbl[] = {
-	{ 0x0400,  23, xaga_yuv_main_0 },
-	{ 0x0460,   4, xaga_yuv_main_1 },
-	{ 0x0474,  15, xaga_yuv_main_2 },
-	{ 0x1000,   9, xaga_yuv_main_3 },
-	{ 0x1080,   3, xaga_yuv_main_4 },
-	{ 0x1180, 257, xaga_yuv_main_5 },
-	{ 0x15c0,   6, xaga_yuv_main_6 },
-	{ 0x1600,   2, xaga_yuv_main_7 },
-	{ 0x1640,   9, xaga_yuv_main_8 },
-	{ 0x1780, 324, xaga_yuv_main_9 },
-	{ 0x2000,   9, xaga_yuv_main_10 },
-	{ 0x2080, 257, xaga_yuv_main_11 },
-	{ 0x24c0,   6, xaga_yuv_main_12 },
-	{ 0x2500,   4, xaga_yuv_main_13 },
-	{ 0x2540,   9, xaga_yuv_main_14 },
-	{ 0x2580,   9, xaga_yuv_main_15 },
-	{ 0x25c0,   9, xaga_yuv_main_16 },
-	{ 0x26c0,   9, xaga_yuv_main_17 },
-	{ 0x2740,   9, xaga_yuv_main_18 },
-	{ 0x27c0,   9, xaga_yuv_main_19 },
-	{ 0x2940,   4, xaga_yuv_main_20 },
-	{ 0x2980,   4, xaga_yuv_main_21 },
-	{ 0x29c0,   4, xaga_yuv_main_22 },
-	{ 0x2a00,   4, xaga_yuv_main_23 },
-	{ 0x3000,   3, xaga_yuv_main_24 },
-	{ 0x3040,   3, xaga_yuv_main_25 },
-	{ 0x3080,   3, xaga_yuv_main_26 },
-	{ 0x30c0,   3, xaga_yuv_main_27 },
-	{ 0x3180,   3, xaga_yuv_main_28 },
-	{ 0x31c0,   3, xaga_yuv_main_29 },
-	{ 0x3200,   1, xaga_yuv_main_30 },
-	{ 0x3240,   1, xaga_yuv_main_31 },
-	{ 0x32c0,   1, xaga_yuv_main_32 },
-	{ 0x3300,   1, xaga_yuv_main_33 },
-	{ 0x3340,   1, xaga_yuv_main_34 },
-	{ 0x34c0,   9, xaga_yuv_main_35 },
-	{ 0x3500,   9, xaga_yuv_main_36 },
-	{ 0x3580,   9, xaga_yuv_main_37 },
-	{ 0x3600,  35, xaga_yuv_main_38 },
-	{ 0x36a8,   2, xaga_yuv_main_39 },
-	{ 0x36c0,  35, xaga_yuv_main_40 },
-	{ 0x3768,   2, xaga_yuv_main_41 },
-	{ 0x3980,  35, xaga_yuv_main_42 },
-	{ 0x3a28,   2, xaga_yuv_main_43 },
-	{ 0x4200,   4, xaga_yuv_main_44 }, /* DMA base */
-	{ 0x4210,   4, xaga_yuv_main_45 },
-	{ 0x4238,   1, xaga_yuv_main_46 },
-	{ 0x424c,   1, xaga_yuv_main_47 },
-	{ 0x42b0,   4, xaga_yuv_main_48 }, /* DMA base */
-	{ 0x42c0,   4, xaga_yuv_main_49 },
-	{ 0x42e8,   1, xaga_yuv_main_50 },
-	{ 0x42fc,   1, xaga_yuv_main_51 },
-	{ 0x44c0,   4, xaga_yuv_main_52 }, /* DMA base */
-	{ 0x44d0,   4, xaga_yuv_main_53 },
-	{ 0x44f8,   1, xaga_yuv_main_54 },
-	{ 0x450c,   1, xaga_yuv_main_55 },
-	{ 0x4570,   4, xaga_yuv_main_56 }, /* DMA base */
-	{ 0x4580,   4, xaga_yuv_main_57 },
-	{ 0x45a8,   1, xaga_yuv_main_58 },
-	{ 0x45bc,   1, xaga_yuv_main_59 },
-	{ 0x4780,   4, xaga_yuv_main_60 }, /* DMA base */
-	{ 0x4790,   4, xaga_yuv_main_61 },
-	{ 0x47c0,   4, xaga_yuv_main_62 }, /* DMA base */
-	{ 0x47d0,   4, xaga_yuv_main_63 },
-	{ 0x4880,   4, xaga_yuv_main_64 }, /* DMA base */
-	{ 0x4890,   4, xaga_yuv_main_65 },
-	{ 0x48c0,   4, xaga_yuv_main_66 }, /* DMA base */
-	{ 0x48d0,   4, xaga_yuv_main_67 },
-	{ 0x4900,   4, xaga_yuv_main_68 }, /* DMA base */
-	{ 0x4910,   4, xaga_yuv_main_69 },
-	{ 0x4a40,   4, xaga_yuv_main_70 }, /* DMA base */
-	{ 0x4a50,   4, xaga_yuv_main_71 },
-	{ 0x4bc0,   4, xaga_yuv_main_72 }, /* DMA base */
-	{ 0x4bd0,   4, xaga_yuv_main_73 },
+static const struct rubens_yuv_main_block rubens_yuv_main_tbl[] = {
+	{ 0x0400,  23, rubens_yuv_main_0 },
+	{ 0x0460,   4, rubens_yuv_main_1 },
+	{ 0x0474,  15, rubens_yuv_main_2 },
+	{ 0x1000,   9, rubens_yuv_main_3 },
+	{ 0x1080,   3, rubens_yuv_main_4 },
+	{ 0x1180, 257, rubens_yuv_main_5 },
+	{ 0x15c0,   6, rubens_yuv_main_6 },
+	{ 0x1600,   2, rubens_yuv_main_7 },
+	{ 0x1640,   9, rubens_yuv_main_8 },
+	{ 0x1780, 324, rubens_yuv_main_9 },
+	{ 0x2000,   9, rubens_yuv_main_10 },
+	{ 0x2080, 257, rubens_yuv_main_11 },
+	{ 0x24c0,   6, rubens_yuv_main_12 },
+	{ 0x2500,   4, rubens_yuv_main_13 },
+	{ 0x2540,   9, rubens_yuv_main_14 },
+	{ 0x2580,   9, rubens_yuv_main_15 },
+	{ 0x25c0,   9, rubens_yuv_main_16 },
+	{ 0x26c0,   9, rubens_yuv_main_17 },
+	{ 0x2740,   9, rubens_yuv_main_18 },
+	{ 0x27c0,   9, rubens_yuv_main_19 },
+	{ 0x2940,   4, rubens_yuv_main_20 },
+	{ 0x2980,   4, rubens_yuv_main_21 },
+	{ 0x29c0,   4, rubens_yuv_main_22 },
+	{ 0x2a00,   4, rubens_yuv_main_23 },
+	{ 0x3000,   3, rubens_yuv_main_24 },
+	{ 0x3040,   3, rubens_yuv_main_25 },
+	{ 0x3080,   3, rubens_yuv_main_26 },
+	{ 0x30c0,   3, rubens_yuv_main_27 },
+	{ 0x3180,   3, rubens_yuv_main_28 },
+	{ 0x31c0,   3, rubens_yuv_main_29 },
+	{ 0x3200,   1, rubens_yuv_main_30 },
+	{ 0x3240,   1, rubens_yuv_main_31 },
+	{ 0x32c0,   1, rubens_yuv_main_32 },
+	{ 0x3300,   1, rubens_yuv_main_33 },
+	{ 0x3340,   1, rubens_yuv_main_34 },
+	{ 0x34c0,   9, rubens_yuv_main_35 },
+	{ 0x3500,   9, rubens_yuv_main_36 },
+	{ 0x3580,   9, rubens_yuv_main_37 },
+	{ 0x3600,  35, rubens_yuv_main_38 },
+	{ 0x36a8,   2, rubens_yuv_main_39 },
+	{ 0x36c0,  35, rubens_yuv_main_40 },
+	{ 0x3768,   2, rubens_yuv_main_41 },
+	{ 0x3980,  35, rubens_yuv_main_42 },
+	{ 0x3a28,   2, rubens_yuv_main_43 },
+	{ 0x4200,   4, rubens_yuv_main_44 }, /* DMA base */
+	{ 0x4210,   4, rubens_yuv_main_45 },
+	{ 0x4238,   1, rubens_yuv_main_46 },
+	{ 0x424c,   1, rubens_yuv_main_47 },
+	{ 0x42b0,   4, rubens_yuv_main_48 }, /* DMA base */
+	{ 0x42c0,   4, rubens_yuv_main_49 },
+	{ 0x42e8,   1, rubens_yuv_main_50 },
+	{ 0x42fc,   1, rubens_yuv_main_51 },
+	{ 0x44c0,   4, rubens_yuv_main_52 }, /* DMA base */
+	{ 0x44d0,   4, rubens_yuv_main_53 },
+	{ 0x44f8,   1, rubens_yuv_main_54 },
+	{ 0x450c,   1, rubens_yuv_main_55 },
+	{ 0x4570,   4, rubens_yuv_main_56 }, /* DMA base */
+	{ 0x4580,   4, rubens_yuv_main_57 },
+	{ 0x45a8,   1, rubens_yuv_main_58 },
+	{ 0x45bc,   1, rubens_yuv_main_59 },
+	{ 0x4780,   4, rubens_yuv_main_60 }, /* DMA base */
+	{ 0x4790,   4, rubens_yuv_main_61 },
+	{ 0x47c0,   4, rubens_yuv_main_62 }, /* DMA base */
+	{ 0x47d0,   4, rubens_yuv_main_63 },
+	{ 0x4880,   4, rubens_yuv_main_64 }, /* DMA base */
+	{ 0x4890,   4, rubens_yuv_main_65 },
+	{ 0x48c0,   4, rubens_yuv_main_66 }, /* DMA base */
+	{ 0x48d0,   4, rubens_yuv_main_67 },
+	{ 0x4900,   4, rubens_yuv_main_68 }, /* DMA base */
+	{ 0x4910,   4, rubens_yuv_main_69 },
+	{ 0x4a40,   4, rubens_yuv_main_70 }, /* DMA base */
+	{ 0x4a50,   4, rubens_yuv_main_71 },
+	{ 0x4bc0,   4, rubens_yuv_main_72 }, /* DMA base */
+	{ 0x4bd0,   4, rubens_yuv_main_73 },
 };
 
-#define XAGA_YUV_MAIN_TBL_NUM	ARRAY_SIZE(xaga_yuv_main_tbl)
+#define RUBENS_YUV_MAIN_TBL_NUM	ARRAY_SIZE(rubens_yuv_main_tbl)
 
 #endif /* _MTK_CAM_YUV_TBL_H */

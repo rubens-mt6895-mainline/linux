@@ -5,14 +5,9 @@
 
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
-#include <drm/drm_blend.h>
 #include <drm/drm_plane_helper.h>
 #include <drm/drm_fourcc.h>
 #include <drm/drm_framebuffer.h>
-#include <drm/drm_gem_framebuffer_helper.h>
-#include <drm/drm_panic.h>
-#include <linux/iosys-map.h>
-#include <asm/cacheflush.h>
 #include <linux/mailbox_controller.h>
 
 #include "mtk_drm_crtc.h"
@@ -38,49 +33,6 @@ static const u32 formats[] = {
 	DRM_FORMAT_ABGR16161616F,
 	DRM_FORMAT_RGB332, // for skip_update
 };
-
-/*
- * The OVL AFBC path only implements the 32x8 AFBC layout.  Do not advertise
- * the 16x16 tiled variants here; the OVL header/tile arithmetic in
- * compr_l_config_AFBC_V1_2 assumes the 32x8 layout.
- */
-#define MTK_AFBC_32X8_SPLIT_YTR \
-	DRM_FORMAT_MOD_ARM_AFBC(AFBC_FORMAT_MOD_BLOCK_SIZE_32x8 | \
-				AFBC_FORMAT_MOD_SPARSE | \
-				AFBC_FORMAT_MOD_SPLIT | \
-				AFBC_FORMAT_MOD_YTR)
-
-static const uint64_t plane_modifiers[] = {
-	DRM_FORMAT_MOD_LINEAR,
-	MTK_AFBC_32X8_SPLIT_YTR,
-	DRM_FORMAT_MOD_INVALID,
-};
-
-static bool mtk_plane_format_mod_supported(struct drm_plane *plane,
-					   uint32_t format, uint64_t modifier)
-{
-	if (modifier == DRM_FORMAT_MOD_LINEAR)
-		return true;
-
-	if (plane->type == DRM_PLANE_TYPE_CURSOR)
-		return false;
-
-	switch (format) {
-	case DRM_FORMAT_XRGB8888:
-	case DRM_FORMAT_ARGB8888:
-	case DRM_FORMAT_XBGR8888:
-	case DRM_FORMAT_ABGR8888:
-	case DRM_FORMAT_BGRX8888:
-	case DRM_FORMAT_RGBX8888:
-	case DRM_FORMAT_BGRA8888:
-	case DRM_FORMAT_RGBA8888:
-		break;
-	default:
-		return false;
-	}
-
-	return modifier == MTK_AFBC_32X8_SPLIT_YTR;
-}
 
 unsigned int to_crtc_plane_index(unsigned int plane_index)
 {
@@ -323,7 +275,6 @@ static const struct drm_plane_funcs mtk_plane_funcs = {
 	.atomic_destroy_state = mtk_drm_plane_destroy_state,
 	.atomic_set_property = mtk_plane_atomic_set_property,
 	.atomic_get_property = mtk_plane_atomic_get_property,
-	.format_mod_supported = mtk_plane_format_mod_supported,
 };
 
 static int mtk_plane_atomic_check(struct drm_plane *plane,
@@ -450,7 +401,6 @@ static void mtk_plane_atomic_update(struct drm_plane *plane,
 	unsigned int plane_index = to_crtc_plane_index(plane->index);
 	bool skip_update = 0;
 	int crtc_index = 0;
-	bool afbc;
 
 	if (!crtc)
 		return;
@@ -461,8 +411,6 @@ static void mtk_plane_atomic_update(struct drm_plane *plane,
 
 	if ((!fb) || (mtk_crtc->ddp_mode == DDP_NO_USE))
 		return;
-
-	afbc = drm_is_afbc(fb->modifier);
 
 	src_w = drm_rect_width(&new_state->src) >> 16;
 	src_h = drm_rect_height(&new_state->src) >> 16;
@@ -510,12 +458,7 @@ static void mtk_plane_atomic_update(struct drm_plane *plane,
 		state->pending.enable = new_state->visible;
 		state->pending.pitch = fb->pitches[0];
 		state->pending.format = fb->format->format;
-		/*
-		 * AFBC modifiers share low bits with the vendor MTK_FMT_* flags.
-		 * OVL must not interpret an AFBC modifier as PREMULTIPLIED or
-		 * SECURE, so keep only the vendor flag bits here.
-		 */
-		state->pending.modifier = afbc ? MTK_FMT_AFBC : fb->modifier;
+		state->pending.modifier = fb->modifier;
 		state->pending.addr = mtk_fb_get_dma(fb);
 		state->pending.size = mtk_fb_get_size(fb);
 		state->pending.src_x = (new_state->src.x1 >> 16);
@@ -532,16 +475,6 @@ static void mtk_plane_atomic_update(struct drm_plane *plane,
 		state->pending.is_sec = false;
 	for (i = 0; i < PLANE_PROP_MAX; i++)
 		state->pending.prop_val[i] = state->prop_val[i];
-
-	/*
-	 * Standard AFBC is signalled through fb->modifier, while the downstream
-	 * OVL code consumes the vendor COMPRESS/VPITCH properties.  Translate the
-	 * standard modifier here so both KMS and the vendor HWC path work.
-	 */
-	if (afbc) {
-		state->pending.prop_val[PLANE_PROP_COMPRESS] = 1;
-		state->pending.prop_val[PLANE_PROP_VPITCH] = fb->height;
-	}
 
 	wmb(); /* Make sure the above parameters are set before update */
 	state->pending.dirty = true;
@@ -606,55 +539,10 @@ static void mtk_plane_atomic_disable(struct drm_plane *plane,
 #endif
 }
 
-/* DRM panic: hand the currently scanned-out framebuffer to drm_panic so the
- * panic message (kmsg/QR) can be drawn on the panel. plane->state->fb is
- * pinned for the fb's lifetime, so it is safe under the drm_panic lock. */
-static int mtk_plane_get_scanout_buffer(struct drm_plane *plane,
-					struct drm_scanout_buffer *sb)
-{
-	struct drm_plane_state *state = plane->state;
-	struct mtk_drm_gem_obj *gem;
-
-	if (!state || !state->fb || !state->fb->obj[0])
-		return -ENODEV;
-	if (state->fb->format->num_planes != 1)
-		return -ENODEV;
-	if (state->fb->obj[0]->import_attach)
-		return -ENODEV;	/* imported dma-buf: no kernel VA */
-	gem = to_mtk_gem_obj(state->fb->obj[0]);
-	if (!gem->kvaddr)
-		return -ENODEV;
-
-	sb->format = state->fb->format;
-	sb->width = state->fb->width;
-	sb->height = state->fb->height;
-	sb->pitch[0] = state->fb->pitches[0];
-	iosys_map_set_vaddr(&sb->map[0], gem->kvaddr);
-	return 0;
-}
-
-/* The display engine reads DRAM directly: push the panic pixels out of the CPU
- * cache or the panel keeps showing the old frame. */
-static void mtk_plane_panic_flush(struct drm_plane *plane)
-{
-	struct drm_plane_state *state = plane->state;
-	struct mtk_drm_gem_obj *gem;
-
-	if (!state || !state->fb || !state->fb->obj[0])
-		return;
-	gem = to_mtk_gem_obj(state->fb->obj[0]);
-	if (!gem->kvaddr)
-		return;
-	dcache_clean_poc((unsigned long)gem->kvaddr,
-			 (unsigned long)gem->kvaddr + gem->size);
-}
-
 static const struct drm_plane_helper_funcs mtk_plane_helper_funcs = {
 	.atomic_check = mtk_plane_atomic_check,
 	.atomic_update = mtk_plane_atomic_update,
 	.atomic_disable = mtk_plane_atomic_disable,
-	.get_scanout_buffer = mtk_plane_get_scanout_buffer,
-	.panic_flush = mtk_plane_panic_flush,
 };
 
 static void mtk_plane_attach_property(struct mtk_drm_plane *plane)
@@ -703,7 +591,7 @@ int mtk_plane_init(struct drm_device *dev, struct mtk_drm_plane *plane,
 
 	err = drm_universal_plane_init(dev, &plane->base, possible_crtcs,
 				       &mtk_plane_funcs, formats,
-				       ARRAY_SIZE(formats), plane_modifiers,
+				       ARRAY_SIZE(formats), NULL,
 				       type, NULL);
 	if (err) {
 		pr_err("%s:%d failed to initialize plane\n", __func__,
@@ -712,16 +600,6 @@ int mtk_plane_init(struct drm_device *dev, struct mtk_drm_plane *plane,
 	}
 
 	drm_plane_helper_add(&plane->base, &mtk_plane_helper_funcs);
-
-	/*
-	 * Standard zpos property.  Without it the stacking order is implicitly the
-	 * plane index, which breaks whenever the HWC reassigns planes between
-	 * frames.  drm_hwcomposer programs this property per layer.
-	 */
-	err = drm_plane_create_zpos_property(&plane->base, zpos, 0,
-					     OVL_LAYER_NR - 1);
-	if (err)
-		pr_err("%s:%d failed to create zpos property\n", __func__, __LINE__);
 
 	mtk_plane_attach_property(plane);
 

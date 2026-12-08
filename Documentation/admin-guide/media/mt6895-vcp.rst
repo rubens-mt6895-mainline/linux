@@ -27,8 +27,8 @@ Subsystem boundaries
   surfaces and resolution changes. Firmware MM21/MT2T pictures are converted
   to NV12, NV12M or single-plane P010. Bitstream guards check the exact private
   DMA copy as well as the queued input.
-* The xaga device tree supplies the preserved memory map, DMA apertures,
-  hardware resources and OPP tables; ``xaga.config`` enables the consumers.
+* The rubens device tree supplies the preserved memory map, DMA apertures,
+  hardware resources and OPP tables; ``rubens.config`` enables the consumers.
 
 Buffer sharing and lifetime
 ---------------------------
@@ -101,7 +101,7 @@ release waits. Encoder tests cover all platform tables and format negotiation.
 Board integration constraints
 -----------------------------
 
-The fixed reserved-memory addresses describe the captured 8 GiB xaga
+The fixed reserved-memory addresses describe the captured 8 GiB rubens
 bootloader layout. They must be compared with the runtime FDT for another
 DRAM configuration or firmware version; a successful DTB build alone does
 not validate those addresses. The captured framebuffer handover uses

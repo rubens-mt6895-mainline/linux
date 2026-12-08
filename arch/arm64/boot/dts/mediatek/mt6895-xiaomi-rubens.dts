@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0 OR MIT
 /*
- * MT6895 (MediaTek Dimensity 8100) Xiaomi Redmi Note 11T Pro+ board
+ * MT6895 (MediaTek Dimensity 8100) Xiaomi Redmi K50 board
  *
- * Codename: xaga
+ * Codename: rubens
+ *
+ * Hardware is shared with the sibling rubens (Redmi Note 11T Pro / POCO X4 GT /
+ * Redmi K50i): same SoC, PMICs, audio codec, connectivity and amplifiers.  What
+ * differs is the OLED panel, the framebuffer geometry and a few pads.
  */
 
 /dts-v1/;
 #include "mt6895.dtsi"
-#include "xaga-camera.dtsi"
+#include "mt6895-pinfunc.h"
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/gpio/gpio.h>
-#include <dt-bindings/leds/common.h>
+#include <dt-bindings/interrupt-controller/irq.h>
 
 / {
-	model = "Xiaomi Redmi Note 11T Pro+";
+	model = "Xiaomi Redmi K50";
 	chassis-type = "handset";
-	compatible = "xiaomi,xaga", "mediatek,mt6895";
+	compatible = "xiaomi,rubens", "mediatek,mt6895";
 
 	#address-cells = <2>;
 	#size-cells = <2>;
@@ -24,16 +28,14 @@
 		serial0 = &uart0;
 		/* match stock bus numbering so mt6375 etc. land on i2c-5 */
 		i2c1 = &i2c1;
-		i2c3 = &i2c3;
 		i2c5 = &i2c5;
 		i2c6 = &i2c6;
 		i2c7 = &i2c7;
-		i2c9 = &i2c9;
 	};
 
 	chosen {
 		/*
-		 * XAGA cmdline: setup.c re-reads /chosen/bootargs from THIS
+		 * rubens cmdline: setup.c re-reads /chosen/bootargs from THIS
 		 * embedded DTB (early_init_dt_scan_chosen) because LK passes its
 		 * own baked-in cmdline (setup_machine_fdt captured it before the
 		 * DTB override) and ignores boot.img / vendor_boot cmdlines.
@@ -44,44 +46,17 @@
 		 * console kept replaying the whole ring (USB re-enumeration),
 		 * looping the log and stalling boot. The cinit shell still works
 		 * (it writes directly to /dev/ttyGS0, no console param needed).
-		 *
-		 * clk_ignore_unused: REMOVED (2026-09-14) so the clock core
-		 * gates bootloader-left clocks again. The flag suppressed the
-		 * only late_initcall pass that does that, leaving ~414
-		 * hw-enabled clocks with no Linux consumer.
-		 *
-		 * Wiring the drivers to own their clocks (mt6895.dtsi: ufsci
-		 * clocks, gpu coregroup) fixed the two casualties that pass
-		 * caused directly -- without them clk_disable_unused() cuts
-		 * ufs_sel (taking ufs_ck with it) and mfgcfg_bg3d, so UFS never
-		 * enumerates and panthor's FW ping takes an SError.
-		 *
-		 * Remaining problem, still under investigation: the gating pass
-		 * cuts ~272 gateable clocks that no driver claims (cam 67,
-		 * aud 40, mdp/mdp1 56, img 18, mm 31, vde/ven2 20, plus one-off
-		 * top muxes). Those deferrals make fw_devlink_drivers_done()
-		 * walk the devlink class list in a state it does not survive --
-		 * it Oopses in class_for_each_device()/klist_next() at
-		 * late_initcall+CONFIG_DRIVER_DEFERRED_PROBE_TIMEOUT (10 s) and
-		 * never releases device_links_write_lock(), which stalls every
-		 * later device-link/PM user (WiFi's runtime-PM power-on, then
-		 * panthor). deferred_probe_timeout=0 is a diagnostic to confirm
-		 * that: deferred_probe_initcall() only schedules the crashing
-		 * work when the timeout is > 0.
-		 *
-		 * Capture the dead boot with read-lastboot-log.sh (XAGR ring in
-		 * log_store at 0x7ffbf000, copied to expdb by LK); cinit also
-		 * dumps the whole 2 MB kernel log to vendor_boot_b, readable
-		 * with read-cinit-dump.sh.  ramoops now lives in LK's own
-		 * 0x48090000 window (inherited from LK's cmdline), which stock
-		 * keeps across a hard reset.
-		 *
-		 * spidev.bufsiz=65536: the FPC sensor streams a whole 112x88x2
-		 * (or 176x112) frame as one READ_IMAGE transfer, which is far
-		 * more than spidev's 4096-byte default message limit. The
-		 * parameter is S_IRUGO (read-only), so it must be set here.
 		 */
-		bootargs = "8250.nr_uarts=4 console=tty0 ignore_loglevel printk.devkmsg=on log_buf_len=2M deferred_probe_timeout=0 clk_disable_unused_only=cam,img,vde,ven2,mdp,mdp1 spidev.bufsiz=65536";
+		/*
+		 * deferred_probe_timeout=0: the deferred-probe timeout path
+		 * (fw_devlink_drivers_done() at late_initcall + the 10s timeout)
+		 * Oopses and holds device_links_write_lock(), which stalls every
+		 * later device-link/PM user - including the USB and connectivity
+		 * runtime-PM power-on.  Only a timeout > 0 schedules that work, so
+		 * disabling it is the fix (same workaround the rubens-clean branch
+		 * carries).
+		 */
+		bootargs = "earlycon=mtk8250,0x11001000,115200n8 8250.nr_uarts=4 clk_ignore_unused console=tty0 console=ttyS0,115200n8 printk.devkmsg=on deferred_probe_timeout=0 root=/dev/sdc83 rootwait rw";
 		/*
 		 * LK injects this tag into its FDT; our embedded-DTB override would
 		 * lose it. Values dumped from the working Android device:
@@ -93,10 +68,10 @@
 		 * never inserted into the display IOMMU -> OVL fetch fault -> RDMA
 		 * underflow -> display pipeline stalls after the LK frame.
 		 */
-		atag,videolfb = [00 f0 14 fe 00 00 00 00 01 00 00 00 ac 17 00 00
-				 00 00 eb 01 6c 31 36 5f 33 36 5f 30 32 5f 30 62
-				 5f 64 73 63 5f 76 64 6f 5f 6c 63 6d 5f 64 72 76
-				 00 60 ff 50];
+		atag,videolfb = [00 f0 b3 fc 00 00 00 00 01 00 00 00 85 17 00 00
+				 00 00 4c 03 6c 31 31 61 5f 33 38 5f 30 61 5f 30
+				 61 5f 64 73 63 5f 63 6d 64 5f 6c 63 6d 5f 64 72
+				 76 00 00 00];
 	};
 
 	/* USB gadget 3.3V rail (mtu3 requires vusb33-supply; LK powers it) */
@@ -111,24 +86,26 @@
 	/*
 	 * simple-framebuffer left behind by LK. Placed at root level (not under
 	 * /chosen) because LK rewrites /chosen and would drop it.
-	 * Address = the actual LK scanout layer (mt_disp_config_fb_layer =
-	 * 0xff5c3000), which sits inside the reserved mblock-12-framebuffer
-	 * region (0xfe14f000..0xfffff000). fbcon draws into the live LK buffer.
+	 *
+	 * This board is rubens (K50): LK's framebuffer window is
+	 * 0xfcb3f000..0xfffff000 (vram 0x34c0000 = three 1440x3200x4 buffers of
+	 * 0x1194000 each, stride 5760). The buffer LK actually scans out is the
+	 * last one in the window - the same relation that was verified on rubens
+	 * (0xfe14f000 + 0x1eb0000 - 0xa3c000 = 0xff5c3000), so here
+	 * 0xfcb3f000 + 0x34c0000 - 0x1194000 = 0xfe6b3000.
 	 */
-	simplefb@ff5c3000 {
+	simplefb@fe6b3000 {
 		compatible = "simple-framebuffer";
-		/* frame = stride(4352) * height(2460) = 0xa35c00; stays inside the
-		 * no-map mblock-12-framebuffer region (0xfe14f000..0xfffff000) */
-		reg = <0x0 0xff5c3000 0x0 0xa3c000>;
-		width = <1080>;
-		height = <2460>;
-		stride = <(1088 * 4)>;
+		reg = <0x0 0xfe6b3000 0x0 0x1194000>;
+		width = <1440>;
+		height = <3200>;
+		stride = <(1440 * 4)>;
 		format = "a8r8g8b8";
 		panel = <&fb_panel>;
 
 		fb_panel: fb-panel {
-			width-mm = <75>;
-			height-mm = <166>;
+			width-mm = <70>;
+			height-mm = <156>;
 		};
 	};
 
@@ -155,11 +132,22 @@
 		ranges;
 
 		/*
-		 * Full MT6895 reserved-memory layout, taken verbatim from the
-		 * live device tree (/sys/firmware/fdt) of the running stock
-		 * Android build. These regions are owned by ATF/TEE/SCP/SSPM,
-		 * modem, GPU and the display; the kernel MUST NOT allocate from
-		 * them or early boot crashes on memory corruption.
+		 * Full MT6895 reserved-memory layout, taken from the live device
+		 * tree of the running stock Android build. These regions are
+		 * owned by ATF/TEE/SCP/SSPM, modem, GPU and the display; the
+		 * kernel MUST NOT allocate from them or early boot crashes on
+		 * memory corruption.
+		 *
+		 * Re-verified entry by entry against that dump (out/orig_live.dts,
+		 * captured from this very device): 17 of the entries below used to
+		 * carry a wrong address or size, and two regions were missing
+		 * entirely - the real GPUEB window (0x7c300000, which had been
+		 * pointing into TEE secure memory at 0x7c600000), tee-secmem,
+		 * sspm_ap-shared, consys_gps_emi, the SSPM/MCUPM/protpgd carve-outs,
+		 * the 0x7f00_0000 block, the two md_mem_usage sizes, the TEE high
+		 * address cells (0x02 -> 0x03), dramc-rk0/rk1 and
+		 * debug_met_res-ram. The mblock-N prefixes are LK's node names and
+		 * are NOT in address order, so only the (address, size) pairs matter.
 		 */
 
 		wifi_reserved: mblock-45-shared-dma-pool_wifi-reserve-memory_dma {
@@ -173,12 +161,12 @@
 			compatible = "mediatek,consys_emi_reserved";
 		};
 		mblock-43-sspm_ap-shared {
-			reg = <0x00 0x7c4f0000 0x00 0x110000>;
+			reg = <0x00 0x7c1f0000 0x00 0x110000>;
 			no-map;
 			compatible = "mediatek,sspm_ap-shared";
 		};
 		mblock-42-consys_gps_emi {
-			reg = <0x00 0x7cf00000 0x00 0x100000>;
+			reg = <0x00 0x7c500000 0x00 0x100000>;
 			no-map;
 			compatible = "mediatek,consys_gps_emi";
 		};
@@ -198,7 +186,7 @@
 			compatible = "mediatek,me_GPUmputab_PMA";
 		};
 		mblock-38-me_GPUEB_SHARED {
-			reg = <0x00 0x7c600000 0x00 0x200000>;
+			reg = <0x00 0x7c300000 0x00 0x200000>;
 			no-map;
 			compatible = "mediatek,me_GPUEB_SHARED";
 		};
@@ -223,7 +211,7 @@
 			compatible = "mediatek,md_mem_usage";
 		};
 		mblock-33-md_mem_usage {
-			reg = <0x00 0xd4000000 0x00 0x7870000>;
+			reg = <0x00 0xd4000000 0x00 0x77d0000>;
 			no-map;
 			compatible = "mediatek,md_mem_usage";
 		};
@@ -233,11 +221,11 @@
 			compatible = "mediatek,md_mem_usage";
 		};
 		mblock-31-md_mem_usage {
-			reg = <0x00 0xd0000000 0x00 0x2710000>;
+			reg = <0x00 0xd0000000 0x00 0x2630000>;
 			no-map;
 			compatible = "mediatek,md_mem_usage";
 		};
-		mblock-30-ccci_tag_mem {
+		ccci_tag_mem: mblock-30-ccci_tag_mem {
 			reg = <0x00 0xbf6f0000 0x00 0x10000>;
 			no-map;
 			compatible = "mediatek,ccci_tag_mem";
@@ -272,7 +260,7 @@
 			compatible = "mediatek,SCP-reserved";
 		};
 		mblock-23-platform-debug_dfdmcu_dump {
-			reg = <0x00 0xfd000000 0x00 0x280000>;
+			reg = <0x00 0xfc000000 0x00 0x280000>;
 			no-map;
 			compatible = "mediatek,platform-debug_dfdmcu_dump";
 		};
@@ -281,32 +269,15 @@
 			no-map;
 			compatible = "mediatek,crypto_hw";
 		};
-		/*
-		 * Bootloader firmware window at the top of DRAM:
-		 *   security_tee_ree   end-16M .. end-4M
-		 *   security_tee_log   end-4M  .. end-4M+128K
-		 *   me_cmdq_reserved   end-2M  .. end-1M
-		 *   dramc-rk1          end-8K
-		 *
-		 * The absolute base is RAM-size dependent: 0x23f000000 on the 8 GiB
-		 * board, 0x33f000000 on the 12 GiB board (both are
-		 * memblock_end_of_DRAM() - 16 MiB).  Do NOT hardcode it.  Linux's
-		 * early_pgtable_alloc() also allocates top-down from the end of DRAM,
-		 * so the live linear-map L3 tables land inside this window and an
-		 * MDP/GCE DMA out of me_cmdq_reserved overwrites them.  The old
-		 * hardcoded 0x23f...... values (a snapshot of the 8 GiB stock DT) left
-		 * the 12 GiB board's window unreserved, which corrupted page tables
-		 * only after heavy buffered I/O had populated the linear map.
-		 *
-		 * A dynamic region (size/alignment, no reg) is placed by memblock,
-		 * which allocates top-down by default, so it lands exactly on
-		 * memblock_end_of_DRAM() - 16 MiB for either RAM size.
-		 */
-		xaga-firmware-window {
+		mblock-21-security_tee_ree {
+			reg = <0x03 0x3f000000 0x00 0xc00000>;
 			no-map;
-			size = <0x0 0x1000000>;
-			alignment = <0x0 0x1000000>;
-			alloc-ranges = <0x0 0x40000000 0x3 0x0>;
+			compatible = "mediatek,security_tee_ree";
+		};
+		mblock-20-security_tee_log {
+			reg = <0x03 0x3fc00000 0x00 0x20000>;
+			no-map;
+			compatible = "mediatek,security_tee_log";
 		};
 		mblock-19-tee-reserved {
 			reg = <0x00 0x70000000 0x00 0x6000000>;
@@ -314,17 +285,17 @@
 			compatible = "mediatek,tee-reserved";
 		};
 		mblock-18-tee-secmem {
-			reg = <0x00 0x7c800000 0x00 0x700000>;
+			reg = <0x00 0x7c600000 0x00 0x700000>;
 			no-map;
 			compatible = "mediatek,tee-secmem";
 		};
 		mblock-17-MCUPM-reserved {
-			reg = <0x00 0x7f300000 0x00 0x100000>;
+			reg = <0x00 0x7cd00000 0x00 0x100000>;
 			no-map;
 			compatible = "mediatek,MCUPM-reserved";
 		};
 		mblock-16-SSPM-reserved {
-			reg = <0x00 0x7fe3f000 0x00 0x180000>;
+			reg = <0x00 0x7f080000 0x00 0x180000>;
 			no-map;
 			compatible = "mediatek,SSPM-reserved";
 		};
@@ -334,12 +305,17 @@
 			compatible = "mediatek,BL31-reserved";
 		};
 		mblock-14-platform_mtksmmu_protpgd {
-			reg = <0x00 0x7d000000 0x00 0x2200000>;
+			reg = <0x00 0x7ce00000 0x00 0x2200000>;
 			no-map;
 			compatible = "mediatek,platform_mtksmmu_protpgd";
 		};
+		mblock-13-me_cmdq_reserved {
+			reg = <0x03 0x3fe00000 0x00 0x100000>;
+			no-map;
+			compatible = "mediatek,me_cmdq_reserved";
+		};
 		mblock-12-framebuffer {
-			reg = <0x00 0xfe14f000 0x00 0x1eb0000>;
+			reg = <0x00 0xfcb3f000 0x00 0x34c0000>;
 			/*
 			 * no-map: this region (which contains the live LK scanout
 			 * framebuffer at 0xff5c3000) must be excluded from the
@@ -364,21 +340,6 @@
 			no-map;
 			compatible = "mediatek,aee_debug_kinfo";
 		};
-		mblock-9-ramoops {
-			/*
-			 * 896 KiB hole between LK's aee_debug_kinfo
-			 * (0x48080000..0x4808ffff) and minirdump
-			 * (0x48170000..0x4817ffff).  LK points ramoops here
-			 * (ramoops.mem_address=0x48090000) and the window is
-			 * what stock preserves across a hard reset.  Keep it
-			 * no-map so Linux never allocates it, but deliberately
-			 * give it no "ramoops" compatible: the layout is driven
-			 * by LK's command line, inherited in setup.c.
-			 */
-			reg = <0x00 0x48090000 0x00 0xe0000>;
-			no-map;
-			compatible = "mediatek,ramoops-reserved";
-		};
 		mblock-7-atf-log-reserved {
 			reg = <0x00 0xbfe00000 0x00 0x200000>;
 			no-map;
@@ -389,16 +350,16 @@
 			compatible = "mediatek,log_store";
 		};
 		mblock-5-gz-log {
-			reg = <0x00 0x7f200000 0x00 0x41000>;
+			reg = <0x00 0x7f000000 0x00 0x41000>;
 			compatible = "mediatek,gz-log";
 		};
 		mblock-4-unmap2 {
-			reg = <0x00 0x7f400000 0x00 0x400000>;
+			reg = <0x00 0x7f200000 0x00 0x400000>;
 			no-map;
 			compatible = "mediatek,unmap2";
 		};
 		mblock-3-gz {
-			reg = <0x00 0x7f800000 0x00 0x600000>;
+			reg = <0x00 0x7f600000 0x00 0x900000>;
 			no-map;
 			compatible = "mediatek,gz";
 		};
@@ -407,42 +368,31 @@
 			no-map;
 			compatible = "mediatek,emi_mbist_buf";
 		};
-
-		/*
-		 * Cover firmware-owned gaps in another LK layout while keeping
-		 * the original reservations above. No firmware driver binds to
-		 * these extra regions.
-		 */
-		reserved@7c1f0000 {
-			/* SSPM AP shared memory and the lower GPUEB shared window. */
-			reg = <0x00 0x7c1f0000 0x00 0x300000>;
+		mblock-1-dramc-rk0 {
+			reg = <0x01 0xbfffe000 0x00 0x2000>;
 			no-map;
+			compatible = "mediatek,dramc-rk0";
 		};
-
-		reserved@7f241000 {
-			/* Unmap2 gap between the original GZ log and MCUPM regions. */
-			reg = <0x00 0x7f241000 0x00 0xbf000>;
+		mblock-2-dramc-rk1 {
+			reg = <0x03 0x3fffe000 0x00 0x2000>;
 			no-map;
+			compatible = "mediatek,dramc-rk1";
 		};
-
-		reserved@7fe00000 {
-			/* Tail of the 9 MiB GZ region, up to the existing SSPM node. */
-			reg = <0x00 0x7fe00000 0x00 0x3f000>;
-			no-map;
-		};
-
-		reserved@9f7ff000 {
-			/* LK's debug MET buffer. */
+		mblock-42-debug_met_res-ram {
 			reg = <0x00 0x9f7ff000 0x00 0x800000>;
 			no-map;
+			compatible = "mediatek,debug_met_res-ram";
 		};
-		/*
-		 * dramc-rk0 (rank-0 calibration scratch, 8 KiB at the end of rank 0)
-		 * is covered by xaga-firmware-window on the single-rank 8 GiB board.
-		 * On the 12 GiB board rank 0 ends at 0x1c0000000; that copy is written
-		 * once by the bootloader and never touched at runtime, so it needs no
-		 * reservation here.
-		 */
+		/* pstore/ramoops, matches the downstream Android config */
+		ramoops@48090000 {
+			compatible = "ramoops";
+			reg = <0x00 0x48090000 0x00 0xe0000>;
+			record-size = <0x20000>;
+			console-size = <0x40000>;
+			pmsg-size = <0x10000>;
+			ecc-size = <0>;
+			no-map;
+		};
 	};
 
 	/* MediaTek CONNAC2X2 SOC7_0 connectivity: consys / wifi / connfem.
@@ -612,14 +562,32 @@
 			pid = <2>;
 		};
 	};
+	mddriver: modem@10209000 {
+		compatible = "mediatek,mt6895-ccci-md";
+		/* AP CCIF0 寄存器 + MD1 配置/启动统计窗口 */
+		reg = <0x00 0x10209000 0x00 0x1000>,
+		      <0x00 0x1020e300 0x00 0x400>;
+		reg-names = "ccif", "md-cfg";
+		/* 253 = MD WDT, 241 = CCIF0 AP, 242 = CCIF0 MD（与 vendor 顺序一致，按 index 取） */
+		interrupts = <GIC_SPI 253 IRQ_TYPE_LEVEL_HIGH 0>,
+			     <GIC_SPI 241 IRQ_TYPE_LEVEL_HIGH 0>,
+			     <GIC_SPI 242 IRQ_TYPE_LEVEL_HIGH 0>;
+		power-domains = <&spm MT6895_POWER_DOMAIN_MD>;
+		ccci-infracfg = <&infracfg_ao>;
+		ccci-topckgen = <&topckgen>;
+		memory-region = <&ccci_tag_mem>;
+		status = "okay";
+	};
 };
 
-/* GPUEB shared memory: the live FDT reserves 2MB at 0x7c600000 as
- * mblock-38-me_GPUEB_SHARED. gpueb_reserved_mem.c can use it directly
- * when gpueb_mem_addr/size are present on the gpueb node.
+/* GPUEB shared memory: LK's live FDT reserves 2MB at 0x7c300000 as
+ * mblock-39-me_GPUEB_SHARED (0x7c600000 is mblock-19-tee-secmem - pointing the
+ * GPUEB at it would have the GPU's event buffer scribbling into TEE secure
+ * memory). gpueb_reserved_mem.c can use it directly when gpueb_mem_addr/size
+ * are present on the gpueb node.
  */
 &gpueb {
-	gpueb_mem_addr = <0x0 0x7c600000>;
+	gpueb_mem_addr = <0x0 0x7c300000>;
 	gpueb_mem_size = <0x0 0x200000>;
 };
 
@@ -634,24 +602,61 @@
  */
 
 /*
- * USB manual OTG:
- * - dr_mode="otg" keeps both host and device paths available.
- * - usb-role-switch + role-switch-default-mode="device" expose a sysfs role
- *   switch for manual host/device selection (no automatic Type-C detect yet).
- * - vbus-supply is the MT6375 charger OTG regulator needed to source 5V in
- *   host mode.
- * - The t-phy software role switch is kept, and role-switch-default-mode="device"
- *   is set on the xHCI node so the PHY initializes in device mode.
+ * USB dual-role (OTG) bring-up.
+ *
+ * The gadget half gives us the ttyGS0 serial console; the host half lets a USB
+ * keyboard/mouse be plugged in through an OTG adapter, which matters because
+ * the touchscreen is not working yet.
+ *
+ * Wiring follows the in-tree mt8390-genio-common.dtsi pattern: mtu3 registers a
+ * usb_role_switch for its own fwnode (the boolean "usb-role-switch" property is
+ * what turns that on), and tcpm finds it by walking the fwnode graph from the
+ * Type-C connector's endpoint (typec_con_hs <-> mtu3_hs_role_sw, already paired
+ * in mt6895.dtsi) and drives it on every attach/detach.
+ *
+ * Three things mtu3 demands in OTG/HOST mode that are easy to get wrong
+ * (mtu3_plat.c: ssusb_rscs_init):
+ *   - maximum-speed: the USB3 half has never been brought up here, and
+ *     keyboards/mice are USB2, so stay on high-speed.
+ *   - vbus-supply = the MT6375 OTG 5V boost, i.e. otg_vbus.  otg_sx->vbus is
+ *     fetched with a non-optional devm_regulator_get(), and in host mode this
+ *     is what actually powers the peripheral.
+ *   - **do NOT add `wakeup-source`.**  ssusb_wakeup_of_property_parse() returns
+ *     early only when that property is absent; with it present mtu3 insists on
+ *     a `mediatek,syscon-wakeup` phandle (SPM wakeup register) and the probe
+ *     dies with -ENOENT ("failed to parse uwk property"), which takes the whole
+ *     Type-C stack down with it: usb0 never binds, so tcpm's fwnode role-switch
+ *     lookup fails to resolve and the TCPC defers forever
+ *     ("mt6375-tcpc: Failed to register tcpci port"), and both the UDC and the
+ *     Type-C port disappear.  We don't need USB remote wakeup.
  */
-
 &ssusb {
 	status = "okay";
 	dr_mode = "otg";
-	maximum-speed = "high-speed";
 	usb-role-switch;
-	role-switch-default-mode = "peripheral";
-	vusb33-supply = <&vusb33>;
+	/*
+	 * port/rubens-clean uses "device", not "peripheral", and sets the same
+	 * value on the xHCI node below.  Their OTG host mode is known to work,
+	 * so follow them rather than our own guess.
+	 */
+	role-switch-default-mode = "device";
+	maximum-speed = "high-speed";
+	/*
+	 * USB2 PHY only.  The configurations on this board that are known to
+	 * work (the wochgn rubens tree and the stock-derived DTB we dumped out
+	 * of boot_b) leave the USB3 super-speed PHY out completely, and the
+	 * working u2port tuning is eye-vrt/eye-term = 3, not the 7 that came
+	 * from the rubens downstream DTS.  With <&u3port PHY_TYPE_USB3> listed
+	 * and eye tuning 7 the controller ends up unable to see anything on
+	 * the port: xHCI sits at Link=RxDetect / Speed=0 with PP set while a
+	 * device is attached, so host mode never enumerates.
+	 */
+	phys = <&u2port PHY_TYPE_USB2>;
+	/* Their rubens DTS: the PHY 3.3V rail is the real MT6368 VUSB. */
+	vusb33-supply = <&mt6368_vusb>;
 	vbus-supply = <&otg_vbus>;
+	/* Their rubens DTS sets this on ssusb for host mode. */
+	mediatek,force-vbus;
 
 	port {
 		mtu3_hs_role_sw: endpoint {
@@ -660,10 +665,17 @@
 	};
 };
 
+/*
+ * Host half: xhci-mtk binds here once mtu3 switches to the host role.
+ * role-switch-default-mode belongs here too - without it the xHCI node has no
+ * role of its own and the software role switch never drives the PHY into host
+ * mode, which is exactly the state we were stuck in (mtu3 held D+/D- with
+ * U2PHY set_mode(6) == PHY_MODE_USB_DEVICE while the tcpc said host).
+ */
 &usb_host {
 	status = "okay";
-	role-switch-default-mode = "peripheral";
-	vusb33-supply = <&vusb33>;
+	role-switch-default-mode = "device";
+	vusb33-supply = <&mt6368_vusb>;
 };
 
 &usbphy {
@@ -672,10 +684,22 @@
 
 &u2port {
 	status = "okay";
-	/* PHY tuning from downstream xaga DTS */
+	/*
+	 * rubens PHY tuning: eye-vrt/eye-term = 3.  The rubens downstream tree
+	 * used 7 here and we copied it, but that is what stopped the port from
+	 * detecting any peripheral (see the phys note at &ssusb).
+	 */
 	mediatek,eye-vrt = <0x03>;
 	mediatek,eye-term = <0x03>;
 	mediatek,discth = <0x0b>;
+};
+
+/*
+ * mt6895.dtsi enables the USB3 super-speed PHY by default; rubens does not use
+ * it (maximum-speed is high-speed) and the working configurations leave it out.
+ */
+&u3port {
+	status = "disabled";
 };
 
 /* ConnFem ANTSEL pinmux and FEM function mapping */
@@ -804,8 +828,155 @@
 };
 
 /* TFA9874 smart amplifiers (Goodix), shared reset, I2S3 data */
+/*
+ * i2c6 carries the KTZ8863A LCD bias IC on GPIO31=SCL6, GPIO32=SDA6. The
+ * vendor kernel muxes these pins in setup.c; without the pinmux the
+ * ktz8863a's I2C accesses all fail ("write data fail") and the panel stays
+ * dark even though the display pipeline comes up.
+ */
+/*
+ * Our board is rubens (K50) and its panel is the l11a (1440x3200, DSC, command
+ * mode) - mt6895.dtsi only describes the rubens l16 panel (1080x2460 video mode).
+ * Override the compatible so the l11a driver binds; the GPIOs of the node are
+ * shared between the two Xiaomi MT6895 boards.
+ *
+ * vibr-supply is NOT shared: the l11a driver takes its AMOLED VCI (3.0V) rail
+ * through regulator_get(dev, "vibr"), i.e. the PMIC's VIBR LDO.  The stock DT
+ * wires it exactly that way (panel1@0: vibr-supply = <&mt6368_vibr>).  Without
+ * the property the driver gets the dummy regulator, nobody holds VIBR, and the
+ * rail is switched off ~46 s after boot - the panel loses VCI and the display
+ * dies (which then shows up as a cmdq "wait for event 641" timeout, since the
+ * STREAM_EOF chain is only re-armed from commit packets).
+ */
+&dsi0 {
+	panel@1 {
+		compatible = "l11a_38_0a_0a_dsc_cmd,lcm";
+		vibr-supply = <&mt6368_vibr_reg>;
+		/*
+		 * K50 is an OLED panel: it emits its own light and is dimmed
+		 * through the panel's DCS 0x51 command, so there is no
+		 * backlight device to attach.  Drop the inherited LCD
+		 * backlight reference (see the gate_ic note at &i2c6).
+		 */
+		/delete-property/ backlight;
+	};
+};
+
+&pio {
+	i2c6_pins_default: i2c6-pins-default {
+		pins {
+			pinmux = <PINMUX_GPIO31__FUNC_SCL6>,
+				 <PINMUX_GPIO32__FUNC_SDA6>;
+			bias-pull-up;
+			drive-strength = <4>;
+		};
+	};
+
+	/*
+	 * Fingerprint sensor (side-mounted).  Same SPI3_A pads as the rubens
+	 * FPC1540 part: CLK=GPIO217, CS=GPIO218, MI=GPIO219, MO=GPIO220.
+	 * rubens (K50) ships a Goodix gf_spi sensor; it powers from the
+	 * 3.3 V mt6368_vfp rail (rubens's FPC used the 1.8 V mt6368_vibr).
+	 */
+	fp_pins_default: fp-pins-default {
+		pins_clk {
+			pinmux = <PINMUX_GPIO217__FUNC_SPI3_A_CLK>;
+			drive-strength = <MTK_DRIVE_6mA>;
+			bias-disable;
+		};
+		pins_cs {
+			pinmux = <PINMUX_GPIO218__FUNC_SPI3_A_CSB>;
+			drive-strength = <MTK_DRIVE_6mA>;
+			bias-disable;
+		};
+		pins_mi {
+			pinmux = <PINMUX_GPIO219__FUNC_SPI3_A_MI>;
+			drive-strength = <MTK_DRIVE_6mA>;
+			bias-disable;
+			input-enable;
+		};
+		pins_mo {
+			pinmux = <PINMUX_GPIO220__FUNC_SPI3_A_MO>;
+			drive-strength = <MTK_DRIVE_6mA>;
+			bias-disable;
+		};
+	};
+
+	/* hardware reset line, GPIO216 (active low) */
+	fp_pins_reset: fp-pins-reset {
+		pins_reset {
+			pinmux = <PINMUX_GPIO216__FUNC_GPIO216>;
+			bias-disable;
+		};
+	};
+
+	/* finger-detect EINT, GPIO136 (pulled up, idle high) */
+	fp_pins_eint: fp-pins-eint {
+		pins_eint {
+			pinmux = <PINMUX_GPIO136__FUNC_GPIO136>;
+			bias-pull-up;
+			input-enable;
+			input-schmitt-enable;
+		};
+	};
+};
+
+&spi3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&fp_pins_default>;
+	status = "okay";
+
+	/*
+	 * Goodix gf_spi fingerprint sensor on SPI3_A (GPIO217-220) - the same
+	 * wiring the stock tree uses (spi3@11013000 / fingerprint@0).  This
+	 * driver is a raw-transport bridge (/dev/goodix_fp) driven by the
+	 * userspace trustlet loader, so it owns the transport plus the three
+	 * side resources the sensor needs:
+	 *   vdd        mt6368_vfp, the adjustable sensor rail (1.2-3.5 V)
+	 *   reset      GPIO216, active low
+	 *   finger irq GPIO136 EINT, rising edge (idle high, pull-up)
+	 */
+	goodix-fp@0 {
+		compatible = "goodix,gf-spi";
+		reg = <0>;
+		spi-max-frequency = <1000000>;
+
+		/*
+		 * rubens/the Pro variant ship an FPC or a Goodix sensor on the same SPI3_A
+		 * footprint: the FPC one is fed from mt6368_vibr at 1.8 V, the
+		 * Goodix one from mt6368_vfp at 3.3 V.  Reset is asserted LOW and
+		 * the sensor runs with the line left HIGH (same as the fpc1540
+		 * driver on these pads), so active-high + the driver's
+		 * assert-low/release-high pulse leaves it released.
+		 */
+		vdd-supply = <&mt6368_vfp_reg>;
+		reset-gpios = <&pio 216 GPIO_ACTIVE_HIGH>;
+
+		interrupt-parent = <&pio>;
+		interrupts = <136 IRQ_TYPE_EDGE_RISING>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&fp_pins_reset>, <&fp_pins_eint>;
+
+		status = "okay";
+	};
+};
+
 &i2c6 {
-speaker_amp_l: speaker_amp@34 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c6_pins_default>;
+
+	/*
+	 * mt6895.dtsi carries the rubens l16 LCD's KTZ8863A bias/backlight IC at
+	 * 0x11 ("lcd-backlight").  rubens has an OLED panel, so that chip is not
+	 * on the board: leaving the node in makes the ktz8863a driver probe,
+	 * fail every I2C write and spam "write data fail" plus a stack dump on
+	 * each brightness change, and it exposes a backlight device that does
+	 * nothing.  Remove it.
+	 */
+	/delete-node/ gate_ic@11;
+
+	speaker_amp_l: speaker_amp@34 {
 compatible = "goodix,tfa9874";
 reg = <0x34>;
 #sound-dai-cells = <0>;
@@ -824,52 +995,6 @@ sound-name-prefix = "Right";
 reset-gpio = <&pio 213 GPIO_ACTIVE_HIGH>;
 irq-gpio = <&pio 15 GPIO_ACTIVE_HIGH>;
 status = "okay";
-};
-
-/*
- * Kinetic KTD2687 dual-channel flash LED driver (rear camera flashlight).
- *
- * Both current outputs drive the same two-string flashlight package and the
- * downstream driver always programs the same current into both channels, so
- * the chip is modelled as a single LED here.  HWEN is GPIO119, held high by
- * the "hwen_high" pinctrl state (the chip ignores I2C while HWEN is low).
- *
- * Torch brightness in the downstream stack is a *combined* current in
- * microamperes: the MediaTek core takes the total and the driver programs
- * half of it into each string.  Android's camera HAL advertises 1..377 on
- * that scale (default 250), which is exactly where the 7-bit per-string
- * torch register (0x7f = 188.5 mA) saturates - at 378 the shifted value
- * overflows the field and wraps the register back to 0, i.e. the torch goes
- * dark.  led-max-microamp below is that same combined full-scale, so the
- * LED class exposes the identical 1..377 numbering to userspace.
- */
-ktd2687: led-flash@63 {
-compatible = "kinetic,ktd2687";
-reg = <0x63>;
-status = "okay";
-
-pinctrl-names = "default";
-pinctrl-0 = <&ktd2687_pins_hwen_high>;
-
-#address-cells = <1>;
-#size-cells = <0>;
-
-led@0 {
-reg = <0>;
-function = LED_FUNCTION_FLASH;
-color = <LED_COLOR_ID_WHITE>;
-led-sources = <0>, <1>;
-
-/* 377 x 1000 uA combined, i.e. 188.5 mA into each of the two strings. */
-led-max-microamp = <377000>;
-/*
- * Flash strobe: 1.5 A combined (750 mA per string, register 0x3f).  The
- * chip itself can reach 3 A combined; raise this if captures need more.
- */
-flash-max-microamp = <1500000>;
-/* Hardware flash safety timer range, 10 ms .. 400 ms. */
-flash-max-timeout-us = <400000>;
-};
 };
 };
 
@@ -1117,7 +1242,7 @@ pinmux = <PINMUX_GPIO204__FUNC_AUD_DAT_MOSI0>, <PINMUX_GPIO205__FUNC_AUD_DAT_MOS
 input-schmitt-enable;
 bias-disable;
 };
-/* CH34/3rd-DAC downlink data lane; on xaga this pad is wired to the
+/* CH34/3rd-DAC downlink data lane; on rubens this pad is wired to the
  * codec's AIF data input and carries all DL frames to the MT6368. */
 pins_dat_ch34 {
 pinmux = <PINMUX_GPIO206__FUNC_AUD_DAT_MOSI2>;
@@ -1209,346 +1334,4 @@ input-schmitt-enable;
 bias-disable;
 };
 };
-};
-
-/*
- * MT6319 external CPU bucks. These are the real VPROC rails; the board
- * relies on the fixed 0.8V "vproc" stub for cpu-supply, so mainline has
- * had no visibility or control over them. Registering them here makes the
- * per-cluster CPU voltages readable (and, later, settable once a CPU OPP
- * table is wired up):
- *   mt6319_7 vbuck3 -> little cluster + DSU
- *   mt6319_7 vbuck1 -> middle (A78 x3) cluster
- *   mt6319_6 vbuck1 -> prime (A78 x1) cluster
- * (mapping taken from the downstream crdroid mt6895.dts cpuhvfs node.)
- *
- * regulator-always-on is mandatory: on a DT system the regulator core
- * actively disables enabled-but-unused regulators 30s after boot, which
- * would otherwise kill the CPU rails. The wide min/max only sets apply_uV,
- * which clamps solely when the live voltage is outside the range.
- *
- * pp4200 is the 4.2V system power plane the bucks draw from (same idiom as
- * mt8192-asurada); the real input is VSYS, this just satisfies the driver's
- * pvddN-supply lookup. It is never enabled/disabled at runtime.
- */
-/ {
-	pp4200: regulator-4v2 {
-		compatible = "regulator-fixed";
-		regulator-name = "pp4200";
-		regulator-always-on;
-		regulator-boot-on;
-		regulator-min-microvolt = <4200000>;
-		regulator-max-microvolt = <4200000>;
-	};
-};
-
-&spmi {
-	mt6319_6: pmic@6 {
-		compatible = "mediatek,mt6319-regulator", "mediatek,mt6315-regulator";
-		reg = <6 0>;
-		pvdd1-supply = <&pp4200>;
-		pvdd2-supply = <&pp4200>;
-		pvdd3-supply = <&pp4200>;
-		pvdd4-supply = <&pp4200>;
-
-		regulators {
-			mt6319_6_vbuck1: vbuck1 {
-				regulator-name = "mt6319_6_vbuck1";
-				regulator-min-microvolt = <300000>;
-				regulator-max-microvolt = <1193750>;
-				regulator-enable-ramp-delay = <256>;
-				regulator-allowed-modes = <0 1 2>;
-				regulator-always-on;
-			};
-
-			mt6319_6_vbuck3: vbuck3 {
-				regulator-name = "mt6319_6_vbuck3";
-				regulator-min-microvolt = <300000>;
-				regulator-max-microvolt = <1193750>;
-				regulator-enable-ramp-delay = <256>;
-				regulator-allowed-modes = <0 1 2>;
-				/*
-				 * Supplies the ISP/CAM vcore rail.  Without
-				 * this the regulator core cuts it 30s after
-				 * boot (regulator_init_complete), isp_main and
-				 * cam_main then lose PWR_ACK and every camera
-				 * register window stops decoding.
-				 */
-				regulator-always-on;
-			};
-		};
-	};
-
-	mt6319_7: pmic@7 {
-		compatible = "mediatek,mt6319-regulator", "mediatek,mt6315-regulator";
-		reg = <7 0>;
-		pvdd1-supply = <&pp4200>;
-		pvdd2-supply = <&pp4200>;
-		pvdd3-supply = <&pp4200>;
-		pvdd4-supply = <&pp4200>;
-
-		regulators {
-			mt6319_7_vbuck1: vbuck1 {
-				regulator-name = "mt6319_7_vbuck1";
-				regulator-min-microvolt = <300000>;
-				regulator-max-microvolt = <1193750>;
-				regulator-enable-ramp-delay = <256>;
-				regulator-allowed-modes = <0 1 2>;
-				regulator-always-on;
-			};
-
-			mt6319_7_vbuck3: vbuck3 {
-				regulator-name = "mt6319_7_vbuck3";
-				regulator-min-microvolt = <300000>;
-				regulator-max-microvolt = <1193750>;
-				regulator-enable-ramp-delay = <256>;
-				regulator-allowed-modes = <0 1 2>;
-				regulator-always-on;
-			};
-		};
-	};
-};
-/*
- * Fast-charge manager.  Consumes the TCPM PPS/APDO power supply and
- * drives the SC8551 charge pumps within the xaga power limits.
- */
-/ {
-	xaga_cp_manager: cp-manager {
-		compatible = "xiaomi,xaga-cp-manager";
-		power-supplies = <&mt6375_tcpc>;
-		charger-supply = <&xaga_managed_charger>;
-		gauge-supply = <&bq28z610>;
-		constant-charge-voltage-microvolt = <4450000>;
-		constant-charge-voltage-ffc-microvolt = <4475000>;
-		topoff-soc-percent = <95>;
-		charge-fcc-microamp = <12400000>;
-		cable-resistance-milliohm = <350>;
-		max-temp-decidegrees = <480>;
-		max-vbus-microvolt = <12000000>;
-		max-ibus-microamp = <6200000>;
-		max-fcc-microamp = <12400000>;
-		min-pdo-microvolt = <8000000>;
-		max-pdo-microvolt = <11000000>;
-		status = "okay";
-
-		/*
-		 * xagapro envelope (SC8561 4:1 pumps).  The board DTB is
-		 * shared, so the driver selects this child node when the LK
-		 * hwid sku reads "xagapro".
-		 */
-		xagapro {
-			max-vbus-microvolt = <21000000>;
-			max-ibus-microamp = <6200000>;
-			max-fcc-microamp = <21500000>;
-			min-pdo-microvolt = <8000000>;
-			max-pdo-microvolt = <21000000>;
-			constant-charge-voltage-microvolt = <4445000>;
-			constant-charge-voltage-ffc-microvolt = <4495000>;
-			topoff-soc-percent = <95>;
-			charge-fcc-microamp = <21500000>;
-			cable-resistance-milliohm = <350>;
-			max-temp-decidegrees = <480>;
-		};
-	};
-};
-
-/*
- * Fast-charge pumps.  xaga populates two SC8551A 2:1 charge pumps at
- * 0x66 (i2c9 master, i2c7 slave); xagapro uses two SC8561 2:1/4:1 pumps
- * at 0x64 (i2c9 master) and 0x65 (i2c7 slave).  Both sets of nodes live
- * in the shared DTB and the part-id probe makes the wrong pair fail
- * harmlessly on each board.
- */
-&pio {
-	sc8551_master_irq: sc8551-master-irq {
-		pins_cmd_dat {
-			pinmux = <PINMUX_GPIO13__FUNC_GPIO13>;
-			input-enable;
-			bias-pull-up;
-		};
-	};
-
-	sc8551_slave_irq: sc8551-slave-irq {
-		pins_cmd_dat {
-			pinmux = <PINMUX_GPIO14__FUNC_GPIO14>;
-			input-enable;
-			bias-pull-up;
-		};
-	};
-};
-
-&i2c7 {
-	sc8551_slave: charge-pump@66 {
-		compatible = "southchip,sc8551-slave";
-		reg = <0x66>;
-		interrupt-parent = <&pio>;
-		interrupts = <14 IRQ_TYPE_EDGE_FALLING>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&sc8551_slave_irq>;
-		status = "okay";
-	};
-};
-
-&i2c9 {
-	sc8551_master: charge-pump@66 {
-		compatible = "southchip,sc8551-master";
-		reg = <0x66>;
-		interrupt-parent = <&pio>;
-		interrupts = <13 IRQ_TYPE_EDGE_FALLING>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&sc8551_master_irq>;
-		status = "okay";
-	};
-};
-
-&i2c7 {
-	sc8561_slave: charge-pump@65 {
-		compatible = "southchip,sc8561-slave";
-		reg = <0x65>;
-		interrupt-parent = <&pio>;
-		interrupts = <14 IRQ_TYPE_EDGE_FALLING>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&sc8551_slave_irq>;
-		status = "okay";
-	};
-};
-
-&i2c9 {
-	sc8561_master: charge-pump@64 {
-		compatible = "southchip,sc8561-master";
-		reg = <0x64>;
-		interrupt-parent = <&pio>;
-		interrupts = <13 IRQ_TYPE_EDGE_FALLING>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&sc8551_master_irq>;
-		status = "okay";
-	};
-};
-
-/*
- * NXP SN110T (NFC + eSE) on i2c3 at 0x28. Vendor describes it as
- * "qcom,nq-nci" with nq-nci.ko behind /dev/nq-nci; we bind the in-tree
- * netlink driver for now to see how far an NCI 2.0 part gets.
- * Pins from cust_mt6895_nfc_nxp.dtsi: GPIO18 = VEN, GPIO128 = FWDN,
- * GPIO143 = IRQ, GPIO194 = CLK_REQ (SRCLKENAI0, not wired up yet).
- */
-&i2c3 {
-	status = "okay";
-	clock-frequency = <400000>;
-
-	nfc@28 {
-		compatible = "nxp,nxp-nci-i2c";
-		reg = <0x28>;
-		interrupt-parent = <&pio>;
-		interrupts = <143 IRQ_TYPE_LEVEL_HIGH>;
-		enable-gpios = <&pio 18 GPIO_ACTIVE_HIGH>;
-		firmware-gpios = <&pio 128 GPIO_ACTIVE_HIGH>;
-		status = "okay";
-	};
-};
-
-/*
- * SCP sensor hub. This node has no MMIO resources of its own: the SCP owns
- * the physical ALS (tcs3408) and IMU (lsm6dsoq) and streams samples over IPI,
- * so the transport driver binds here only to pick up the board's sensor
- * mounting description.
- *
- * In the IIO/Android device frame +x is to the right of the screen, +y towards
- * the top and +z out of the screen. The lsm6dsoq package on xaga is mounted
- * rotated 180 degrees about the screen normal relative to that frame, which
- * made portrait report as reverse-portrait and landscape as reverse-landscape,
- * so x and y are negated here.
- */
-/ {
-	sensor_hub: sensor-hub {
-		compatible = "mediatek,scp-sensorhub";
-		mount-matrix = "-1", "0", "0",
-			       "0", "-1", "0",
-			       "0", "0", "1";
-	};
-};
-
-/* Local USB/OTG bring-up; TCPM owns power direction and current limits. */
-#include "mt6895-xaga-usb-tcpm.dtsi"
-
-/*
- * Fingerprint sensor.
- *
- * xaga/xagapro ship with either an FPC or a Goodix side-mounted sensor
- * behind the same SPI3_A pads. The pads are muxed to the hardware MTK
- * SPI3 controller, which is bound by the fpc1540 SPI driver (FPC part).
- * Pins and rails match the downstream crdroid xaga device tree:
- *   reset = GPIO216, IRQ = GPIO136
- *   SPI3_A: CLK=GPIO217, CS=GPIO218, MI=GPIO219, MO=GPIO220
- *   FPC rail = mt6368_vibr @1.8V, Goodix rail = mt6368_vfp @3.3V
- */
-&pio {
-	fp_pins_default: fp-pins-default {
-		pins_clk {
-			pinmux = <PINMUX_GPIO217__FUNC_SPI3_A_CLK>;
-			drive-strength = <MTK_DRIVE_6mA>;
-			bias-disable;
-		};
-		pins_cs {
-			pinmux = <PINMUX_GPIO218__FUNC_SPI3_A_CSB>;
-			drive-strength = <MTK_DRIVE_6mA>;
-			bias-disable;
-		};
-		pins_mi {
-			pinmux = <PINMUX_GPIO219__FUNC_SPI3_A_MI>;
-			drive-strength = <MTK_DRIVE_6mA>;
-			bias-disable;
-			input-enable;
-		};
-		pins_mo {
-			pinmux = <PINMUX_GPIO220__FUNC_SPI3_A_MO>;
-			drive-strength = <MTK_DRIVE_6mA>;
-			bias-disable;
-		};
-	};
-};
-
-/*
- * Hardware MTK SPI3 controller (spi3@11013000, enumerated as spi0). The four
- * SPI3_A pads are muxed to the controller via fp_pins_default.  The FPC1540
- * sensor driver owns power, reset, IRQ and the SPI protocol; finger-detect
- * IRQ is GPIO136 and the 1.8 V rail is mt6368_vibr.
- */
-&spi3 {
-	pinctrl-names = "default";
-	pinctrl-0 = <&fp_pins_default>;
-	status = "okay";
-
-	fpc@0 {
-		compatible = "fpc,fpc1540";
-		reg = <0>;
-		spi-max-frequency = <1000000>;
-
-		vdd-supply = <&mt6368_vibr>;
-		reset-gpios = <&pio 216 GPIO_ACTIVE_HIGH>;
-		irq-gpios = <&pio 136 GPIO_ACTIVE_HIGH>;
-
-		status = "okay";
-	};
-};
-
-
-/*
- * Power key: the PMIC's single-key long-press reset is a cold reset (DRAM is
- * not kept refreshed, so ramoops comes back corrupted).  Keep the PON reset
- * restricted to power+homekey so it cannot fire on its own, and let
- * mtk-spmi-keys do a warm emergency restart after 9 s instead.
- */
-&mt6363keys {
-	mediatek,long-press-mode = <2>;
-};
-
-/*
- * The WDT's external reset output is wired to the PMIC and turns an AP_WDT
- * timeout into a full cold reset, which is what rots the ramoops window
- * (~13% of bits) before pstore can be read.  Keep the reset internal to the
- * SoC so LK sees a normal warm AP_WDT reboot and the DRAM contents survive.
- */
-&watchdog {
-	mediatek,disable-extrst;
 };

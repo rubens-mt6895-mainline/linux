@@ -1704,7 +1704,7 @@ static int csirx_seninf_csi2_setting(struct seninf_ctx *ctx)
 		"%s data_rate %lld bps cycles %lld\n",
 		__func__, data_rate, cycles);
 		dev_info(ctx->dev,
-		"XAGA-CSIRX-IN mipi_pixel_rate %lld bpp %d lanes %d cphy %d vc0 %d\n",
+		"RUBENS-CSIRX-IN mipi_pixel_rate %lld bpp %d lanes %d cphy %d vc0 %d\n",
 		ctx->mipi_pixel_rate, bit_per_pixel, ctx->num_data_lanes,
 		ctx->is_cphy, vc ? 1 : 0);
 		SENINF_BITS(pSeninf_csi2, SENINF_CSI2_OPT,

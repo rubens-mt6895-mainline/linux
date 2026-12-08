@@ -33,30 +33,30 @@
 #include <linux/remoteproc/mtk_scp.h>
 #endif
 
-/* XAGA canary: catches DMA writes that run past the imgsys working-buffer pool.
+/* RUBENS canary: catches DMA writes that run past the imgsys working-buffer pool.
  * The tail is allocated inside the same dma_alloc_coherent block so an overrun
  * past the working area lands in memory we own instead of foreign RAM.
  */
-#define XAGA_CANARY_SIZE (256 * 1024)
-static void *xaga_canary_vaddr;
-static phys_addr_t xaga_canary_phys;
+#define RUBENS_CANARY_SIZE (256 * 1024)
+static void *rubens_canary_vaddr;
+static phys_addr_t rubens_canary_phys;
 
-void xaga_pool_check_canary(const char *where)
+void rubens_pool_check_canary(const char *where)
 {
-	u8 *p = (u8 *)xaga_canary_vaddr;
+	u8 *p = (u8 *)rubens_canary_vaddr;
 	int i;
 
 	if (!p)
 		return;
-	for (i = 0; i < XAGA_CANARY_SIZE; i++) {
+	for (i = 0; i < RUBENS_CANARY_SIZE; i++) {
 		if (p[i] != 0xA5) {
-			pr_err("XAGA-CANARY clobbered at %s offset=0x%x phys=0x%llx val=0x%02x\n",
+			pr_err("RUBENS-CANARY clobbered at %s offset=0x%x phys=0x%llx val=0x%02x\n",
 			       where, i,
-			       (unsigned long long)(xaga_canary_phys + i), p[i]);
+			       (unsigned long long)(rubens_canary_phys + i), p[i]);
 			return;
 		}
 	}
-	pr_info("XAGA-CANARY intact (%s)\n", where);
+	pr_info("RUBENS-CANARY intact (%s)\n", where);
 }
 static struct gce_timeout_work imgsys_timeout_winfo[VIDEO_MAX_FRAME];
 static int imgsys_timeout_idx;
@@ -160,7 +160,7 @@ int mtk_imgsys_hw_working_buf_pool_init(struct mtk_imgsys_dev *imgsys_dev)
 		dev_info(imgsys_dev->dev,
 			"memory alloc size %ld failed\n",
 			imgsys_dev->working_buf_mem_size);
-			 (unsigned long long)xaga_canary_phys, XAGA_CANARY_SIZE);
+			 (unsigned long long)rubens_canary_phys, RUBENS_CANARY_SIZE);
 		return -ENOMEM;
 	}
 
@@ -218,7 +218,7 @@ int mtk_imgsys_hw_working_buf_pool_init(struct mtk_imgsys_dev *imgsys_dev)
 #endif
 
 	/*
-	 * XAGA: in the configuration this port builds, neither the
+	 * RUBENS: in the configuration this port builds, neither the
 	 * MTK_CM4_SUPPORT branch nor the USE_KERNEL_ION_BUFFER branch above is
 	 * compiled, so nothing ever allocates the pool's backing memory.  Every
 	 * entry then keeps buffer.vaddr == 0 and frameparam.vaddr == 0 (the
@@ -232,31 +232,31 @@ int mtk_imgsys_hw_working_buf_pool_init(struct mtk_imgsys_dev *imgsys_dev)
 			working_buf_size + DIP_SCP_WORKINGBUF_OFFSET;
 		imgsys_dev->working_buf_mem_vaddr =
 			dma_alloc_coherent(imgsys_dev->dev,
-					   imgsys_dev->working_buf_mem_size + XAGA_CANARY_SIZE,
+					   imgsys_dev->working_buf_mem_size + RUBENS_CANARY_SIZE,
 					   &imgsys_dev->working_buf_mem_scp_daddr,
 					   GFP_KERNEL);
 		if (!imgsys_dev->working_buf_mem_vaddr) {
 			dev_info(imgsys_dev->dev,
-				 "XAGA: pool alloc 0x%x failed\n",
+				 "RUBENS: pool alloc 0x%x failed\n",
 				 imgsys_dev->working_buf_mem_size);
 			return -ENOMEM;
 		}
 		imgsys_dev->working_buf_mem_isp_daddr =
 			imgsys_dev->working_buf_mem_scp_daddr;
 		dev_info(imgsys_dev->dev,
-			 "XAGA: pool backed vaddr=0x%llx scp_daddr=0x%llx size=0x%x\n",
+			 "RUBENS: pool backed vaddr=0x%llx scp_daddr=0x%llx size=0x%x\n",
 			 (unsigned long long)(uintptr_t)imgsys_dev->working_buf_mem_vaddr,
 			 (unsigned long long)imgsys_dev->working_buf_mem_scp_daddr,
 			 imgsys_dev->working_buf_mem_size);
-		/* XAGA: the tail of this allocation is a canary for DMA overruns. */
-		xaga_canary_vaddr = (u8 *)imgsys_dev->working_buf_mem_vaddr +
+		/* RUBENS: the tail of this allocation is a canary for DMA overruns. */
+		rubens_canary_vaddr = (u8 *)imgsys_dev->working_buf_mem_vaddr +
 				    imgsys_dev->working_buf_mem_size;
-		xaga_canary_phys = imgsys_dev->working_buf_mem_scp_daddr +
+		rubens_canary_phys = imgsys_dev->working_buf_mem_scp_daddr +
 				   imgsys_dev->working_buf_mem_size;
-		memset(xaga_canary_vaddr, 0xA5, XAGA_CANARY_SIZE);
+		memset(rubens_canary_vaddr, 0xA5, RUBENS_CANARY_SIZE);
 		dev_info(imgsys_dev->dev,
-			 "XAGA: canary armed phys=0x%llx size=0x%x\n",
-			 (unsigned long long)xaga_canary_phys, XAGA_CANARY_SIZE);
+			 "RUBENS: canary armed phys=0x%llx size=0x%x\n",
+			 (unsigned long long)rubens_canary_phys, RUBENS_CANARY_SIZE);
 	}
 
 	dev_dbg(imgsys_dev->dev,
@@ -735,7 +735,7 @@ static void imgsys_cmdq_timeout_cb_func(struct cmdq_cb_data data,
 		pr_info("%s pipe already streamoff\n", __func__);
 
 		/*
-		 * XAGA: the DIP HW-event timeout only surfaces *after* the pipe
+		 * RUBENS: the DIP HW-event timeout only surfaces *after* the pipe
 		 * has been torn down, so the normal dump below is skipped and we
 		 * lose the register state that names the stuck DMA port.  Capture
 		 * it here for HW hangs, while the engine registers are readable.
@@ -1945,7 +1945,7 @@ static void imgsys_composer_workfunc(struct work_struct *work)
 #endif
 
 	/*
-	 * XAGA: the display collapses ~30 ms after this point, so log the
+	 * RUBENS: the display collapses ~30 ms after this point, so log the
 	 * imgsys clock tree (rates prove each gate is actually running) for the
 	 * first couple of frames only, before the box goes down.
 	 */
@@ -1956,7 +1956,7 @@ static void imgsys_composer_workfunc(struct work_struct *work)
 		if (clk_dumps < 2) {
 			clk_dumps++;
 			for (ci = 0; ci < imgsys_dev->num_clks; ci++)
-				pr_info("XAGA-IMGCLK[%d/%d] %s rate=%lu\n", ci,
+				pr_info("RUBENS-IMGCLK[%d/%d] %s rate=%lu\n", ci,
 					imgsys_dev->num_clks,
 					imgsys_dev->clks[ci].id,
 					imgsys_dev->clks[ci].clk ?
@@ -1979,7 +1979,7 @@ static void imgsys_composer_workfunc(struct work_struct *work)
 			 sizeof(struct img_ipi_frameparam));
 
 	/*
-	 * XAGA address audit: classify every address in the DMA descriptor that
+	 * RUBENS address audit: classify every address in the DMA descriptor that
 	 * is about to be handed to the engines.
 	 *
 	 * reserved[0] is overloaded in this driver - it carries a struct dma_buf *
@@ -2046,7 +2046,7 @@ static void imgsys_composer_workfunc(struct work_struct *work)
 						}
 						bad++;
 						if (shown < 16) {
-							pr_err("XAGA-BADADDR: dma[%d] t[%d] p[%d] fd=%d val=0x%llx class=%s pa=0x%llx\n",
+							pr_err("RUBENS-BADADDR: dma[%d] t[%d] p[%d] fd=%d val=0x%llx class=%s pa=0x%llx\n",
 							       di, dt, dp,
 							       bi->buf.planes[dp].m.dma_buf.fd,
 							       iv, cls, pa);
@@ -2055,7 +2055,7 @@ static void imgsys_composer_workfunc(struct work_struct *work)
 					}
 				}
 			}
-			pr_err("XAGA-BADADDR: req_fd=%d dom=%p total=%d mapped=%d bad=%d\n",
+			pr_err("RUBENS-BADADDR: req_fd=%d dom=%p total=%d mapped=%d bad=%d\n",
 			       req->tstate.req_fd, xdom, total, mapped, bad);
 		}
 	}
@@ -2107,7 +2107,7 @@ static int mtk_imgsys_hw_flush_pipe_jobs(struct mtk_imgsys_pipe *pipe)
 	spin_unlock_irqrestore(&pipe->running_job_lock, flag);
 
 	/*
-	 * XAGA: wait longer than the GCE hardware-event timeout
+	 * RUBENS: wait longer than the GCE hardware-event timeout
 	 * (CMDQ_TIMEOUT_DEFAULT = 1000 ms).  The old 800 ms
 	 * (1000/30 * DIP_COMPOSING_MAX_NUM * 3) expired *before* the stuck DIP
 	 * command could time out, so this flush aborted, the stream-off then
@@ -2307,7 +2307,7 @@ static int mtk_imgsys_hw_connect(struct mtk_imgsys_dev *imgsys_dev)
 #endif
 		mtk_hcp_get_init_info(imgsys_dev->scp_pdev, &info);
 		/*
-		 * XAGA: do NOT override info.hw_buf_fd/size here.  The vendor
+		 * RUBENS: do NOT override info.hw_buf_fd/size here.  The vendor
 		 * kernel hands the daemon the buffer the HAL chose
 		 * (get_first_sd_buf() above), and the vendor userspace composes
 		 * its addresses around that buffer.  Substituting a
@@ -2374,7 +2374,7 @@ static void mtk_imgsys_hw_disconnect(struct mtk_imgsys_dev *imgsys_dev)
 	u32 user_cnt = 0;
 
 	/*
-	 * XAGA: send the deinit asynchronously.
+	 * RUBENS: send the deinit asynchronously.
 	 *
 	 * This used to pass wait=1, i.e. block on the userspace ACK for up to
 	 * HCP_TIMEOUT_MS.  At teardown the HAL is closing /dev/mtk_hcp, so the
@@ -2472,9 +2472,9 @@ int mtk_imgsys_hw_streamon(struct mtk_imgsys_pipe *pipe)
 int mtk_imgsys_hw_streamoff(struct mtk_imgsys_pipe *pipe)
 {
 	struct mtk_imgsys_dev *imgsys_dev = pipe->imgsys_dev;
-	xaga_pool_check_canary("streamoff");
+	rubens_pool_check_canary("streamoff");
 
-	pr_info("XAGA-HB imgsys hw_streamoff enter\n");
+	pr_info("RUBENS-HB imgsys hw_streamoff enter\n");
 	struct mtk_imgsys_dma_buf_iova_get_info *iova_info, *tmp;
 	int ret;
 
@@ -2514,13 +2514,13 @@ int mtk_imgsys_hw_streamoff(struct mtk_imgsys_pipe *pipe)
 		dev_info(imgsys_dev->dev, "%s: dip_hw disconnected, stream cnt(%d)\n",
 			__func__, imgsys_dev->imgsys_stream_cnt);
 
-		/* XAGA: releasing every mapped KVA here raced the DIP's writes
-		 * (XAGA-ACCT reported put-without-get; DMA-API flagged a sync
+		/* RUBENS: releasing every mapped KVA here raced the DIP's writes
+		 * (RUBENS-ACCT reported put-without-get; DMA-API flagged a sync
 		 * direction mismatch).  Skip the flush so no buffer is freed
 		 * while its IOVA may still be programmed. */
 		if (0)
 			flush_fd_kva_list(imgsys_dev);
-		pr_info("XAGA: skip kva flush at streamoff (mappings kept)\n");
+		pr_info("RUBENS: skip kva flush at streamoff (mappings kept)\n");
 
 
 		list_for_each_entry_safe(iova_info, tmp,
@@ -2558,13 +2558,13 @@ static void iova_worker(struct work_struct *work)
 	req->tstate.time_iovaworkp = ktime_get_boottime_ns()/1000;
 
 	/*
-	 * XAGA diagnostic: the worker dereferences
+	 * RUBENS diagnostic: the worker dereferences
 	 * req->working_buf->frameparam.vaddr, which we have seen as 0 (fault at
 	 * that field's own offset, 0x2afe54).  Print the request identity and the
 	 * buffer state on entry, so it is clear whether the worker is running for
 	 * a request whose hw_enqueue() has not provided a buffer yet.
 	 */
-	pr_info("XAGA-IOVA enter: req=%p working_buf=%p frameparam=0x%llx\n",
+	pr_info("RUBENS-IOVA enter: req=%p working_buf=%p frameparam=0x%llx\n",
 		req, req->working_buf,
 		(unsigned long long)(req->working_buf ?
 			req->working_buf->frameparam.vaddr : ~0ULL));
@@ -2612,7 +2612,7 @@ void mtk_imgsys_hw_enqueue(struct mtk_imgsys_dev *imgsys_dev,
 	/* TODO: use user fd + offset */
 	buf = mtk_imgsys_hw_working_buf_alloc(req->imgsys_pipe->imgsys_dev);
 	if (!buf) {
-		/* XAGA: pr_info, not dev_dbg - a NULL allocation here is exactly the
+		/* RUBENS: pr_info, not dev_dbg - a NULL allocation here is exactly the
 		 * case that leaves the request without a frameparam, and it was
 		 * invisible at default log level. */
 		pr_info("%s:%s:req(0x%llx): no free working buffer available\n",
@@ -2622,17 +2622,17 @@ void mtk_imgsys_hw_enqueue(struct mtk_imgsys_dev *imgsys_dev,
 	req->working_buf = buf;
 
 	/*
-	 * XAGA diagnostic: the singledev map path dereferences
+	 * RUBENS diagnostic: the singledev map path dereferences
 	 * buf->frameparam.vaddr, which the worker observed as 0 (fault at
 	 * offsetof(..., frameparam.vaddr) = 0x2afe54).  Print what the freshly
 	 * allocated pool buffer actually carries, and under which mode, so we
 	 * can tell "pool never backed it" from "wrong object used".
 	 */
-	pr_info("XAGA-ENQ %s: single=%d req=%p buf=%p buffer.vaddr=0x%llx frameparam.vaddr=0x%llx\n",
+	pr_info("RUBENS-ENQ %s: single=%d req=%p buf=%p buffer.vaddr=0x%llx frameparam.vaddr=0x%llx\n",
 		__func__, is_singledev_mode(req), req, buf,
 		(unsigned long long)buf->buffer.vaddr,
 		(unsigned long long)buf->frameparam.vaddr);
-	{ static unsigned int xaga_ck; if ((xaga_ck++ % 100) == 0) xaga_pool_check_canary("enqueue"); }
+	{ static unsigned int rubens_ck; if ((rubens_ck++ % 100) == 0) rubens_pool_check_canary("enqueue"); }
 
 	if (is_singledev_mode(req))
 		mtk_imgsys_singledevice_ipi_params_config(req);

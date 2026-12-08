@@ -60,7 +60,7 @@ struct vcp_message {
 };
 static_assert(sizeof(struct vcp_message) == 72);
 
-/* xaga vendor ABI: decoder includes ctx_id and an alignment word. */
+/* rubens vendor ABI: decoder includes ctx_id and an alignment word. */
 struct vcp_codec_mem {
 	__le32 type, len;
 	__le64 iova, pa, va;

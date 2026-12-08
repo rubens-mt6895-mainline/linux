@@ -3,7 +3,7 @@
  * Kinetic KTD2687 dual-channel I2C flash LED driver
  *
  * The KTD2687 has two current sinks with independent 7-bit torch and flash
- * current registers.  On the Xiaomi MT6895 boards (xaga et al.) both sinks
+ * current registers.  On the Xiaomi MT6895 boards (rubens et al.) both sinks
  * are wired to the two strings of one rear-camera flashlight package, and
  * the vendor driver always programs the same current into both of them
  * while enabling/disabling them together.  The chip is therefore modelled
@@ -542,6 +542,6 @@ static struct i2c_driver ktd2687_driver = {
 };
 module_i2c_driver(ktd2687_driver);
 
-MODULE_AUTHOR("xaga mainline port");
+MODULE_AUTHOR("rubens mainline port");
 MODULE_DESCRIPTION("Kinetic KTD2687 dual-channel flash LED driver");
 MODULE_LICENSE("GPL");

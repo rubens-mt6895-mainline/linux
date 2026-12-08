@@ -17,7 +17,7 @@
 #include "mtk_cam-pool.h"
 #include "mtk_heap.h"
 
-/* mainline xaga: the camera composer uses the CCD rpmsg path; CONFIG_MTK_SCP
+/* mainline rubens: the camera composer uses the CCD rpmsg path; CONFIG_MTK_SCP
  * is only the VCP/SCP remoteproc and must not select this file's code. */
 #if 1
 #include <linux/platform_data/mtk_ccd.h>

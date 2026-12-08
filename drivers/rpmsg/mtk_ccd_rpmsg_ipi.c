@@ -92,7 +92,7 @@ int rpmsg_ccd_ipi_send(struct mtk_rpmsg_rproc_subdev *mtk_subdev,
 			cmd = ev[5];
 		}
 		dev_info(ccd->dev,
-			 "XAGA-CCD ipi_send: src=%d id=%d len=%u sess=%u frame=%u cmd=%u cmd_sent=%d rdy=%d\n",
+			 "RUBENS-CCD ipi_send: src=%d id=%d len=%u sess=%u frame=%u cmd=%u cmd_sent=%d rdy=%d\n",
 			 mept->mchinfo.chinfo.src, mept->mchinfo.id, len,
 			 len > 5 ? ev[0] : 0xff, fno, cmd,
 			 atomic_read(&mept->ccd_cmd_sent),
@@ -218,7 +218,7 @@ void ccd_master_listen(struct mtk_ccd *ccd,
 	mutex_unlock(&mtk_subdev->master_listen_lock);
 
 	dev_info(ccd->dev,
-		 "XAGA-CCD master_listen: name=%s src=%d cmd=%d\n",
+		 "RUBENS-CCD master_listen: name=%s src=%d cmd=%d\n",
 		 listen_obj->name, listen_obj->src, listen_obj->cmd);
 }
 EXPORT_SYMBOL_GPL(ccd_master_listen);
@@ -241,13 +241,13 @@ int ccd_worker_read(struct mtk_ccd *ccd,
 	srcmdev = idr_find(&mtk_subdev->endpoints, read_obj->src);
 	if (!srcmdev) {
 		dev_info(ccd->dev,
-			 "XAGA-CCD worker_read: src=%d NO EPT\n",
+			 "RUBENS-CCD worker_read: src=%d NO EPT\n",
 			 read_obj->src);
 		mutex_unlock(&mtk_subdev->endpoints_lock);
 		return 0;
 	}
 	/*
-	 * XAGA: do not resurrect a device that is already going away.  The idr
+	 * RUBENS: do not resurrect a device that is already going away.  The idr
 	 * could still hold an entry whose kobject has been cleaned up (that is
 	 * the "lib/kobject.c:642 ... yet kobject_get() is being called" warning
 	 * from mtk-camsys0, with ccd_worker_read in the stack), in which case
@@ -257,7 +257,7 @@ int ccd_worker_read(struct mtk_ccd *ccd,
 	if (!kobject_get_unless_zero(&srcmdev->rpdev.dev.kobj)) {
 		mutex_unlock(&mtk_subdev->endpoints_lock);
 		dev_info_ratelimited(ccd->dev,
-			 "XAGA-CCD worker_read: src=%d ept dying (dropped)\n",
+			 "RUBENS-CCD worker_read: src=%d ept dying (dropped)\n",
 			 read_obj->src);
 		return 0;
 	}
@@ -308,7 +308,7 @@ int ccd_worker_read(struct mtk_ccd *ccd,
 
 	spin_lock(&mept->pending_sendq.queue_lock);
 	/*
-	 * XAGA: list_first_entry() never returns NULL.  On an empty queue it
+	 * RUBENS: list_first_entry() never returns NULL.  On an empty queue it
 	 * returns a pointer derived from the list head itself, so the original
 	 * "if (!ccd_params)" test was dead code: two concurrent worker_read
 	 * calls can both pass the ccd_cmd_sent check above, and the loser then
@@ -334,7 +334,7 @@ int ccd_worker_read(struct mtk_ccd *ccd,
 	memcpy(read_obj, &ccd_params->worker_obj, sizeof(*read_obj));
 	kfree(ccd_params);
 	dev_info(ccd->dev,
-		 "XAGA-CCD worker_read: got src=%d id=%d len=%u\n",
+		 "RUBENS-CCD worker_read: got src=%d id=%d len=%u\n",
 		 read_obj->src, read_obj->id, read_obj->len);
 err_ret:
 	kref_put(&mept->ept.refcount, __ept_release);
@@ -359,7 +359,7 @@ void ccd_worker_write(struct mtk_ccd *ccd,
         }
 
 	dev_info(ccd->dev,
-		 "XAGA-CCD worker_write: ENTER src=%d id=%d len=%u sbuf5=%u\n",
+		 "RUBENS-CCD worker_write: ENTER src=%d id=%d len=%u sbuf5=%u\n",
 		 write_obj->src, write_obj->id, write_obj->len,
 		 write_obj->len > 5 ? write_obj->sbuf[5] : 0xff);
 
@@ -371,7 +371,7 @@ void ccd_worker_write(struct mtk_ccd *ccd,
 	srcmdev = idr_find(&mtk_subdev->endpoints, write_obj->src);
 	if (!srcmdev) {
 		dev_info(ccd->dev,
-			 "XAGA-CCD worker_write: src=%d NO EPT\n",
+			 "RUBENS-CCD worker_write: src=%d NO EPT\n",
 			 write_obj->src);
 		mutex_unlock(&mtk_subdev->endpoints_lock);
 		return;
@@ -382,11 +382,11 @@ void ccd_worker_write(struct mtk_ccd *ccd,
 		mutex_unlock(&mtk_subdev->endpoints_lock);
 		return;
 	}
-	/* XAGA: see ccd_worker_read() - never get_device() a dying kobject. */
+	/* RUBENS: see ccd_worker_read() - never get_device() a dying kobject. */
 	if (!kobject_get_unless_zero(&srcmdev->rpdev.dev.kobj)) {
 		mutex_unlock(&mtk_subdev->endpoints_lock);
 		dev_info_ratelimited(ccd->dev,
-			 "XAGA-CCD worker_write: src=%d ept dying (dropped)\n",
+			 "RUBENS-CCD worker_write: src=%d ept dying (dropped)\n",
 			 write_obj->src);
 		return;
 	}

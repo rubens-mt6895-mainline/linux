@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * FPC1540/FPC15xx fingerprint sensor SPI driver (xaga, MT6895).
+ * FPC1540/FPC15xx fingerprint sensor SPI driver (rubens, MT6895).
  *
  * The sensor sits on the hardware SPI3 controller behind a 1.8 V rail, a reset
  * GPIO and an IRQ GPIO.  This driver owns all of it:
@@ -1132,6 +1132,6 @@ static struct spi_driver fpc1540_driver = {
 };
 module_spi_driver(fpc1540_driver);
 
-MODULE_AUTHOR("xaga mainline");
+MODULE_AUTHOR("rubens mainline");
 MODULE_DESCRIPTION("FPC1540/FPC15xx fingerprint sensor SPI driver");
 MODULE_LICENSE("GPL");

@@ -2,7 +2,7 @@
 /*
  * Copyright (c) 2019 MediaTek Inc.
  *
- * Ported from drivers/gpu/mediatek/ged/src/ged_ge.c (crdroid-16-xaga).
+ * Ported from drivers/gpu/mediatek/ged/src/ged_ge.c (crdroid-16-rubens).
  *
  * A "GE entry" is an anonymous-inode file that owns a small array of named
  * regions.  Userspace allocates one per gralloc buffer, writes per-buffer

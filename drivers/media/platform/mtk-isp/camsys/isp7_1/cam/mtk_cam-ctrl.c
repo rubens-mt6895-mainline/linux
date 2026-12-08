@@ -22,7 +22,7 @@
 #include "mtk_cam-regs.h"
 #include "mtk_cam-raw_debug.h"
 
-/* XAGA: imgsys_cmdq_setevent() - the camsys side of the P1 -> DIP handshake.
+/* RUBENS: imgsys_cmdq_setevent() - the camsys side of the P1 -> DIP handshake.
  * The DIP's CQ WAITs on IMGSYS_CMDQ_SYNC_TOKEN_CAMSYS_POOL_1 + (sync_id % 10)
  * and nothing sets it, so every DIP task ends in -ETIMEDOUT (-110) and P2 never
  * produces a frame. The helper has always existed in the ported imgsys driver;
@@ -77,17 +77,17 @@ void state_transition(struct mtk_camsys_ctrl_state *state_entry,
 		state_entry->estate = to;
 
 	/*
-	 * XAGA trace: the request state machine is where the vendor HAL stalls -
+	 * RUBENS trace: the request state machine is where the vendor HAL stalls -
 	 * its requests sit at E_STATE_OUTER and never trigger CQ (the SOF handler
 	 * triggers only at E_STATE_SENSOR) nor reach E_STATE_INNER.  Log just the
 	 * states that matter for triggering so a 30 fps stream cannot flood the
 	 * (small) kernel log buffer.
 	 */
 	if (to == E_STATE_SENSOR || to == E_STATE_CQ || to == E_STATE_INNER)
-		pr_info("XAGA-STATE %ps: %d -> %d\n",
+		pr_info("RUBENS-STATE %ps: %d -> %d\n",
 			__builtin_return_address(0), from, to);
 	if (to == E_STATE_INNER)
-		pr_info("XAGA-INNER %pS <- %pS (from=%d)\n", (void *)__builtin_return_address(0), (void *)__builtin_return_address(1), from);
+		pr_info("RUBENS-INNER %pS <- %pS (from=%d)\n", (void *)__builtin_return_address(0), (void *)__builtin_return_address(1), from);
 }
 
 static void mtk_cam_event_eos(struct mtk_raw_pipeline *pipeline)
@@ -1254,9 +1254,9 @@ void mtk_cam_subspl_req_prepare(struct mtk_camsys_sensor_ctrl *sensor_ctrl)
 		}
 	}
 	req_stream_data = mtk_cam_get_req_s_data(ctx, ctx->stream_id, sensor_seq_no_next);
-	pr_info("XAGA-ENQ-LOOKUP %ps stream=%u next=%u found=%d\n", __builtin_return_address(0), ctx->stream_id, sensor_seq_no_next, !!req_stream_data);
+	pr_info("RUBENS-ENQ-LOOKUP %ps stream=%u next=%u found=%d\n", __builtin_return_address(0), ctx->stream_id, sensor_seq_no_next, !!req_stream_data);
 	if (req_stream_data) {
-		pr_info("XAGA-ENQ seq=%u next=%u estate=%d\n", req_stream_data->frame_seq_no, sensor_seq_no_next, req_stream_data->state.estate);
+		pr_info("RUBENS-ENQ seq=%u next=%u estate=%d\n", req_stream_data->frame_seq_no, sensor_seq_no_next, req_stream_data->state.estate);
 		if (req_stream_data->state.estate == E_STATE_READY) {
 			dev_dbg(cam->dev, "[%s] sensor_no:%d stream_no:%d\n", __func__,
 					sensor_seq_no_next, req_stream_data->frame_seq_no);
@@ -1265,7 +1265,7 @@ void mtk_cam_subspl_req_prepare(struct mtk_camsys_sensor_ctrl *sensor_ctrl)
 			spin_lock(&sensor_ctrl->camsys_state_lock);
 			list_add_tail(&req_stream_data->state.state_element,
 					  &sensor_ctrl->camsys_state_list);
-	pr_info("XAGA-LISTADD1 %pS seq=%u estate=%d\n", (void *)__builtin_return_address(0), req_stream_data->frame_seq_no, req_stream_data->state.estate);
+	pr_info("RUBENS-LISTADD1 %pS seq=%u estate=%d\n", (void *)__builtin_return_address(0), req_stream_data->frame_seq_no, req_stream_data->state.estate);
 			state_transition(&req_stream_data->state,
 				E_STATE_READY, E_STATE_SUBSPL_READY);
 			spin_unlock(&sensor_ctrl->camsys_state_lock);
@@ -1376,7 +1376,7 @@ mtk_cam_set_sensor_full(struct mtk_cam_request_stream_data *s_data,
 	spin_lock(&sensor_ctrl->camsys_state_lock);
 	list_add_tail(&s_data->state.state_element,
 		      &sensor_ctrl->camsys_state_list);
-	pr_info("XAGA-LISTADD2 %pS seq=%d estate=%d\n", (void *)__builtin_return_address(0), s_data->frame_seq_no, s_data->state.estate);
+	pr_info("RUBENS-LISTADD2 %pS seq=%d estate=%d\n", (void *)__builtin_return_address(0), s_data->frame_seq_no, s_data->state.estate);
 	atomic_set(&sensor_ctrl->sensor_request_seq_no, s_data->frame_seq_no);
 	spin_unlock(&sensor_ctrl->camsys_state_lock);
 
@@ -1670,7 +1670,7 @@ static void mtk_cam_try_set_sensor(struct mtk_cam_ctx *ctx)
 	}
 
 	req_stream_data =  mtk_cam_get_req_s_data(ctx, ctx->stream_id, sensor_seq_no_next);
-	pr_info("XAGA-ENQ-LOOKUP2 %ps stream=%u next=%u found=%d\n", __builtin_return_address(0), ctx->stream_id, sensor_seq_no_next, !!req_stream_data);
+	pr_info("RUBENS-ENQ-LOOKUP2 %ps stream=%u next=%u found=%d\n", __builtin_return_address(0), ctx->stream_id, sensor_seq_no_next, !!req_stream_data);
 	if (req_stream_data) {
 		req = mtk_cam_s_data_get_req(req_stream_data);
 		if (req->ctx_used & (1 << req_stream_data->pipe_id) &&
@@ -1699,7 +1699,7 @@ static void mtk_cam_try_set_sensor(struct mtk_cam_ctx *ctx)
 			__func__, time_after_sof, ctx->stream_id, sensor_seq_no_next);
 	} else {
 		/*
-		 * XAGA diag: why is the next request not known yet?  Dump the
+		 * RUBENS diag: why is the next request not known yet?  Dump the
 		 * frame_seq_no of every running job so the relationship between
 		 * the sensor/isp counters and the running list is visible.
 		 */
@@ -1814,7 +1814,7 @@ static enum hrtimer_restart sensor_deadline_timer_handler(struct hrtimer *t)
 		sen_no = atomic_read(&sensor_ctrl->sensor_enq_seq_no);
 		enq_no = atomic_read(&ctx->enqueued_frame_seq_no);
 		dev_info(cam->dev,
-			"[XAGA-TMR] enq:%d sen:%d drained:%d -> %s\n",
+			"[RUBENS-TMR] enq:%d sen:%d drained:%d -> %s\n",
 			enq_no, sen_no, drained_res,
 			(enq_no >= sen_no) ? "queue sensor work" : "SKIP (hal not ahead)");
 		if (enq_no >= sen_no) {
@@ -1951,7 +1951,7 @@ int mtk_camsys_raw_subspl_state_handle(struct mtk_raw_device *raw_dev,
 	}
 	mtk_cam_sof_timer_setup(ctx);
 	/* Transit outer state to inner state */
-	pr_info("XAGA-INNERGATE wq=%d drop=%d inner=%d ispreq=%d outer_estate=%d\n", !!sensor_ctrl->sensorsetting_wq, atomic_read(&sensor_ctrl->initial_drop_frame_cnt), frame_idx_inner, atomic_read(&sensor_ctrl->isp_request_seq_no), state_outer ? state_outer->estate : -1);
+	pr_info("RUBENS-INNERGATE wq=%d drop=%d inner=%d ispreq=%d outer_estate=%d\n", !!sensor_ctrl->sensorsetting_wq, atomic_read(&sensor_ctrl->initial_drop_frame_cnt), frame_idx_inner, atomic_read(&sensor_ctrl->isp_request_seq_no), state_outer ? state_outer->estate : -1);
 	if (state_outer && sensor_ctrl->sensorsetting_wq) {
 		req = mtk_cam_ctrl_state_get_req(state_outer);
 		req_stream_data = mtk_cam_req_get_s_data(req, ctx->stream_id, 0);
@@ -2006,14 +2006,14 @@ int mtk_camsys_raw_subspl_state_handle(struct mtk_raw_device *raw_dev,
 }
 
 /*
- * XAGA: request-based streaming relaxation.
+ * RUBENS: request-based streaming relaxation.
  *   0 = vendor behaviour
  *   1 = also trigger CQ for request-carrying buffers
  *   2 = additionally ignore the "CQ isn't updated" guard so the last
  *       composed CQ is re-applied when the HAL stops queueing
  */
 /*
- * XAGA default 1: the Android HAL streams with requests, whose state can
+ * RUBENS default 1: the Android HAL streams with requests, whose state can
  * settle in E_STATE_INNER_HW_DELAY and then E_STATE_DONE_MISMATCH.  With 0
  * the raw SOF handler only triggers on E_STATE_SENSOR, so it returned
  * SW_DELAY every frame and the pipeline stalled ("[SOF] estate not
@@ -2021,11 +2021,11 @@ int mtk_camsys_raw_subspl_state_handle(struct mtk_raw_device *raw_dev,
  * CQ-triggerable and streaming continues.  2 additionally skips the "CQ
  * isn't updated" guard and must NOT be shipped.
  */
-int p_xaga_lax = 1;
-module_param(p_xaga_lax, int, 0644);
+int p_rubens_lax = 1;
+module_param(p_rubens_lax, int, 0644);
 
 /*
- * XAGA: a request-less CAMSV-only stream (PD capture, the preview-gui path)
+ * RUBENS: a request-less CAMSV-only stream (PD capture, the preview-gui path)
  * has no CCD composer session, so no CQ can ever be triggered for it.  The
  * vendor state machine then returns PASS_CQ_SW_DELAY on every frame, and the
  * old code returned from mtk_camsys_camsv_frame_start() before
@@ -2084,7 +2084,7 @@ static int mtk_camsys_raw_state_handle(struct mtk_raw_device *raw_dev,
 				}
 			}
 			/* Find inner state element request*/
-			pr_info("XAGA-RAWFS scan estate=%d\n", state_temp->estate);
+			pr_info("RUBENS-RAWFS scan estate=%d\n", state_temp->estate);
 			if (state_temp->estate == E_STATE_INNER ||
 			    state_temp->estate == E_STATE_INNER_HW_DELAY) {
 				state_inner = state_temp;
@@ -2103,14 +2103,14 @@ static int mtk_camsys_raw_state_handle(struct mtk_raw_device *raw_dev,
 	}
 	spin_unlock(&sensor_ctrl->camsys_state_lock);
 	/*
-	 * XAGA mainline: this port has static sensor settings and gets its CQ
+	 * RUBENS mainline: this port has static sensor settings and gets its CQ
 	 * from the userspace CCD composer, so the vendor state pipelining -
 	 * which exists to sequence per-frame sensor register writes - must not
 	 * gate the raw engine:
 	 *
 	 *  - the deadline timer that schedules the sensor work has to be armed
 	 *    on *every* SOF.  The vendor flow arms it further down, on its way
-	 *    to its own TRIGGER_CQ return, but the XAGA early return below
+	 *    to its own TRIGGER_CQ return, but the RUBENS early return below
 	 *    shortcuts that; the timer was therefore only ever armed on a SOF
 	 *    whose state frame done had already consumed - effectively once per
 	 *    two SOFs.  Since the sensor work is what advances
@@ -2131,7 +2131,7 @@ static int mtk_camsys_raw_state_handle(struct mtk_raw_device *raw_dev,
 	mtk_cam_sof_timer_setup(ctx);
 
 	/*
-	 * XAGA: no usable state -> apply the composed CQ anyway, using the
+	 * RUBENS: no usable state -> apply the composed CQ anyway, using the
 	 * request that owns it (see the note above for why this must not be
 	 * allowed to stall).
 	 */
@@ -2148,7 +2148,7 @@ static int mtk_camsys_raw_state_handle(struct mtk_raw_device *raw_dev,
 		if (wb && wb->s_data) {
 			*current_state = &wb->s_data->state;
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-SOF fallback: composed CQ req:%d sensor_seq:%d hw:%d found:%d que:%d\n",
+				"RUBENS-SOF fallback: composed CQ req:%d sensor_seq:%d hw:%d found:%d que:%d\n",
 				wb->s_data->frame_seq_no,
 				atomic_read(&sensor_ctrl->sensor_request_seq_no),
 				irq_info->frame_idx_inner, working_req_found,
@@ -2158,7 +2158,7 @@ static int mtk_camsys_raw_state_handle(struct mtk_raw_device *raw_dev,
 	}
 
 	if (working_req_found && state_rec[0] &&
-	    (p_xaga_lax ||
+	    (p_rubens_lax ||
 	     (mtk_cam_ctrl_state_get_req(state_rec[0])->flags &
 	      MTK_CAM_REQ_FLAG_NO_REQ))) {
 		/*
@@ -2245,7 +2245,7 @@ static int mtk_camsys_raw_state_handle(struct mtk_raw_device *raw_dev,
 		}
 	}
 	/* The high resolution sensor-setting timer was already (re)armed at
-	 * the top of this handler; see the XAGA note there. */
+	 * the top of this handler; see the RUBENS note there. */
 	/* Initial request case - 1st sensor wasn't set yet or initial drop wasn't finished*/
 	if (MTK_CAM_INITIAL_REQ_SYNC) {
 		if (atomic_read(&sensor_ctrl->sensor_request_seq_no)
@@ -2919,7 +2919,7 @@ static void mtk_camsys_raw_frame_start(struct mtk_raw_device *raw_dev,
 
 	if (p_sofdump)
 		dev_info(raw_dev->dev,
-			 "XAGA-SOF enter frm=%d sensor=%d composed=%d used_raw=%d\n",
+			 "RUBENS-SOF enter frm=%d sensor=%d composed=%d used_raw=%d\n",
 			 dequeued_frame_seq_no, ctx->sensor ? 1 : 0,
 			 ctx->composed_frame_seq_no, ctx->used_raw_num);
 	struct mtk_cam_request_stream_data *req_stream_data;
@@ -2952,7 +2952,7 @@ static void mtk_camsys_raw_frame_start(struct mtk_raw_device *raw_dev,
 	}
 
 	/* Find request of this dequeued frame */
-	pr_info("XAGA-RAWFS enter inner=%u reqseq=%d\n", irq_info->frame_idx_inner, atomic_read(&sensor_ctrl->sensor_request_seq_no));
+	pr_info("RUBENS-RAWFS enter inner=%u reqseq=%d\n", irq_info->frame_idx_inner, atomic_read(&sensor_ctrl->sensor_request_seq_no));
 	req_stream_data = mtk_cam_get_req_s_data(ctx, ctx->stream_id, dequeued_frame_seq_no);
 
 	/* Detect no frame done and trigger camsys dump for debugging */
@@ -2968,7 +2968,7 @@ static void mtk_camsys_raw_frame_start(struct mtk_raw_device *raw_dev,
 						&current_state, irq_info);
 		if (p_sofdump)
 			dev_info(raw_dev->dev,
-				 "XAGA-SOF state_ret=%d deq=%d\n",
+				 "RUBENS-SOF state_ret=%d deq=%d\n",
 				 state_handle_ret, dequeued_frame_seq_no);
 		if (state_handle_ret != STATE_RESULT_TRIGGER_CQ) {
 			dev_info(raw_dev->dev, "[SOF] CQ drop s:%d deq:%d\n",
@@ -2979,7 +2979,7 @@ static void mtk_camsys_raw_frame_start(struct mtk_raw_device *raw_dev,
 			return;
 	}
 	/* Update CQ base address if needed */
-	if (p_xaga_lax < 2 &&
+	if (p_rubens_lax < 2 &&
 	    ctx->composed_frame_seq_no <= dequeued_frame_seq_no) {
 		dev_info_ratelimited(raw_dev->dev,
 			"SOF[ctx:%d-#%d], CQ isn't updated [composed_frame_deq (%d) ts:%lu]\n",
@@ -4361,7 +4361,7 @@ void mtk_cam_frame_done_work(struct work_struct *work)
 	ctx = mtk_cam_s_data_get_ctx(req_stream_data);
 
 	/*
-	 * XAGA: request-less CAMSV (PDAF) buffer riding on a shared raw ctx.
+	 * RUBENS: request-less CAMSV (PDAF) buffer riding on a shared raw ctx.
 	 *
 	 * Its internal request only carries the CAMSV pipe's stream data -
 	 * there is no s_data for the ctx's own (raw) pipe, and the raw pipe's
@@ -4373,7 +4373,7 @@ void mtk_cam_frame_done_work(struct work_struct *work)
 	if (is_camsv_subdev(req_stream_data->pipe_id) &&
 	    req_stream_data->pipe_id != ctx->stream_id &&
 	    (req_stream_data->req->flags & MTK_CAM_REQ_FLAG_NO_REQ)) {
-		pr_info("XAGA-FD camsv-only seq=%u pipe=%u ctx=%d\n",
+		pr_info("RUBENS-FD camsv-only seq=%u pipe=%u ctx=%d\n",
 			req_stream_data->frame_seq_no,
 			req_stream_data->pipe_id, ctx->stream_id);
 		mtk_cam_sv_finish_buf(req_stream_data);
@@ -4410,8 +4410,8 @@ void mtk_camsys_frame_done(struct mtk_cam_ctx *ctx,
 	int switch_type;
 	int feature;
 
-	/* XAGA trace: completion requested for this frame */
-	pr_info("XAGA-FD camsys_frame_done seq=%u pipe=%u\n",
+	/* RUBENS trace: completion requested for this frame */
+	pr_info("RUBENS-FD camsys_frame_done seq=%u pipe=%u\n",
 		frame_seq_no, pipe_id);
 
 	if (mtk_cam_is_stagger(ctx) && is_raw_subdev(pipe_id)) {
@@ -4461,7 +4461,7 @@ void mtk_camsys_frame_done(struct mtk_cam_ctx *ctx,
 		list_for_each_entry_safe(rq, rq_p,
 					 &ctx->cam->running_job_list, list) {
 			dev_info(ctx->cam->dev,
-				 "  XAGA-RUN[%d] %s seq=%d state=%d ir=%d\n",
+				 "  RUBENS-RUN[%d] %s seq=%d state=%d ir=%d\n",
 				 qi++, rq->req.debug_str,
 				 rq->p_data[pipe_id].s_data[0].frame_seq_no,
 				 atomic_read(&rq->state),
@@ -4544,7 +4544,7 @@ void mtk_camsys_state_delete(struct mtk_cam_ctx *ctx,
 
 			if (state_entry == req_state) {
 				list_del(&state_entry->state_element);
-		pr_info("XAGA-LISTDEL %ps estate=%d\n", (void *)__builtin_return_address(0), state_entry->estate);
+		pr_info("RUBENS-LISTDEL %ps estate=%d\n", (void *)__builtin_return_address(0), state_entry->estate);
 				state_found = 1;
 			}
 
@@ -4557,7 +4557,7 @@ void mtk_camsys_state_delete(struct mtk_cam_ctx *ctx,
 				req_state = &s_data->state;
 				if (state_entry == req_state) {
 					list_del(&state_entry->state_element);
-		pr_info("XAGA-LISTDEL %ps estate=%d\n", (void *)__builtin_return_address(0), state_entry->estate);
+		pr_info("RUBENS-LISTDEL %ps estate=%d\n", (void *)__builtin_return_address(0), state_entry->estate);
 					state_found = 1;
 				}
 			}
@@ -4710,7 +4710,7 @@ static void mtk_camsys_camsv_check_frame_done(struct mtk_cam_ctx *ctx,
 	int i;
 
 	/*
-	 * XAGA: only meaningful when the CAMSV pipe *is* the ctx (request-based
+	 * RUBENS: only meaningful when the CAMSV pipe *is* the ctx (request-based
 	 * vendor flow, where the CAMSV buffers share the request's sequence).
 	 * In a shared raw ctx the PDAF pipe carries its own request-less
 	 * buffers and both pipes count from 1, so walking the raw ctx's state
@@ -5039,7 +5039,7 @@ static int mtk_camsys_event_handle_mraw(struct mtk_cam_device *cam,
 		if (mtk_camsys_is_all_cq_done(ctx, stream_id)) {
 			/* stream on after all pipes' cq done */
 			/*
-			 * XAGA: also close the cycle when the first CQ is not
+			 * RUBENS: also close the cycle when the first CQ is not
 			 * done yet.
 			 *
 			 * The MRAW's CQ-done carries frame_idx 0 on this port
@@ -5120,7 +5120,7 @@ static int mtk_camsys_event_handle_camsv(struct mtk_cam_device *cam,
 		ctx = mtk_cam_find_ctx(cam, &camsv_dev->pipeline->subdev.entity);
 		if (!ctx) {
 			dev_info_ratelimited(camsv_dev->dev,
-				"XAGA-SVIRQ camsv-%u: cannot find ctx (hw_scen=0x%x sd=%px ctx0.pipe_subdevs=%px/%px/%px)\n",
+				"RUBENS-SVIRQ camsv-%u: cannot find ctx (hw_scen=0x%x sd=%px ctx0.pipe_subdevs=%px/%px/%px)\n",
 				camsv_dev->id, camsv_dev->pipeline->hw_scen,
 				&camsv_dev->pipeline->subdev,
 				cam->ctxs[0].pipe_subdevs[0],
@@ -5134,14 +5134,14 @@ static int mtk_camsys_event_handle_camsv(struct mtk_cam_device *cam,
 			sv_dev_index = mtk_cam_find_sv_dev_index(ctx, camsv_dev->id);
 			if (sv_dev_index == -1) {
 				dev_info_ratelimited(camsv_dev->dev,
-					"XAGA-SVIRQ camsv-%u: no sv idx (ctx-%d used_sv=%u)\n",
+					"RUBENS-SVIRQ camsv-%u: no sv idx (ctx-%d used_sv=%u)\n",
 					camsv_dev->id, ctx->stream_id,
 					ctx->used_sv_num);
 				return -EINVAL;
 			}
 			seq = ctx->sv_dequeued_frame_seq_no[sv_dev_index];
 			dev_info_ratelimited(camsv_dev->dev,
-				"XAGA-SVIRQ camsv-%u: frame done seq=%u ctx-%d sv_idx=%d\n",
+				"RUBENS-SVIRQ camsv-%u: frame done seq=%u ctx-%d sv_idx=%d\n",
 				camsv_dev->id, seq, ctx->stream_id, sv_dev_index);
 			mtk_camsys_frame_done(ctx, seq, stream_id);
 		}
@@ -5494,7 +5494,7 @@ void mtk_camsys_ctrl_stop(struct mtk_cam_ctx *ctx)
 				 &camsys_sensor_ctrl->camsys_state_list,
 				 state_element) {
 		list_del(&state_entry->state_element);
-		pr_info("XAGA-LISTDEL %ps estate=%d\n", (void *)__builtin_return_address(0), state_entry->estate);
+		pr_info("RUBENS-LISTDEL %ps estate=%d\n", (void *)__builtin_return_address(0), state_entry->estate);
 	}
 	spin_unlock(&camsys_sensor_ctrl->camsys_state_lock);
 	if (ctx->sensor) {

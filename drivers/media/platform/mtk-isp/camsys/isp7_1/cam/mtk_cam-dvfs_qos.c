@@ -17,16 +17,16 @@ module_param(debug_mmqos, uint, 0644);
 MODULE_PARM_DESC(debug_mmqos, "activates debug mmqos");
 
 /*
- * XAGA: cam_sel (the camisp "cam" clock) is never scaled by this driver, so
+ * RUBENS: cam_sel (the camisp "cam" clock) is never scaled by this driver, so
  * the seninf/ISP clock stays at its boot default (546 MHz, mainpll_d4). The
  * OPP table only lists up to 624 MHz, but the mux's parents include mmpll_d4
  * at 687.5 MHz. Allow forcing the rate from sysfs, e.g.
  *   echo 687500 > /sys/module/mtk_cam_isp/parameters/p_cam_clk_khz
  */
-static struct clk *xaga_cam_clk;
+static struct clk *rubens_cam_clk;
 static int p_cam_clk_khz;
 
-static int xaga_cam_clk_set(const char *val, const struct kernel_param *kp)
+static int rubens_cam_clk_set(const char *val, const struct kernel_param *kp)
 {
 	unsigned long req, got;
 	int ret;
@@ -34,21 +34,21 @@ static int xaga_cam_clk_set(const char *val, const struct kernel_param *kp)
 	ret = param_set_int(val, kp);
 	if (ret)
 		return ret;
-	if (!xaga_cam_clk || !p_cam_clk_khz)
+	if (!rubens_cam_clk || !p_cam_clk_khz)
 		return 0;
 	req = (unsigned long)p_cam_clk_khz * 1000;
-	ret = clk_set_rate(xaga_cam_clk, req);
-	got = clk_get_rate(xaga_cam_clk);
-	pr_info("XAGA-CAMCLK req %lu got %lu ret %d\n", req, got, ret);
+	ret = clk_set_rate(rubens_cam_clk, req);
+	got = clk_get_rate(rubens_cam_clk);
+	pr_info("RUBENS-CAMCLK req %lu got %lu ret %d\n", req, got, ret);
 	return ret;
 }
 
-static const struct kernel_param_ops xaga_cam_clk_ops = {
-	.set = xaga_cam_clk_set,
+static const struct kernel_param_ops rubens_cam_clk_ops = {
+	.set = rubens_cam_clk_set,
 	.get = param_get_int,
 };
 
-module_param_cb(p_cam_clk_khz, &xaga_cam_clk_ops, &p_cam_clk_khz, 0644);
+module_param_cb(p_cam_clk_khz, &rubens_cam_clk_ops, &p_cam_clk_khz, 0644);
 MODULE_PARM_DESC(p_cam_clk_khz, "force the cam_sel clock rate in kHz (0 = leave)");
 
 enum raw_qos_port_id {
@@ -433,18 +433,18 @@ void mtk_cam_dvfs_init(struct mtk_cam_device *cam)
 	dvfs_info->dev = cam->dev;
 
 	/*
-	 * XAGA: grab the cam mux clock before the OPP/regulator paths, which
+	 * RUBENS: grab the cam mux clock before the OPP/regulator paths, which
 	 * bail out to opp_default_table on mainline (no dvfsrc-vmm provider).
 	 * Without this p_cam_clk_khz has no handle to act on.
 	 */
 	if (!of_property_read_string(dev->of_node, "mux_name", &mux_name)) {
-		xaga_cam_clk = devm_clk_get(dev, mux_name);
-		if (IS_ERR(xaga_cam_clk))
-			xaga_cam_clk = NULL;
+		rubens_cam_clk = devm_clk_get(dev, mux_name);
+		if (IS_ERR(rubens_cam_clk))
+			rubens_cam_clk = NULL;
 	}
 
 	/*
-	 * XAGA: resolve the interconnect paths before the OPP/regulator checks
+	 * RUBENS: resolve the interconnect paths before the OPP/regulator checks
 	 * below, which bail out to opp_default_table on mainline (there is no
 	 * dvfsrc-vmm provider).  At the original call site -- after the OPP
 	 * parsing, just before "Get CLK handles" -- every mtk_icc_set_bw() in
@@ -486,11 +486,11 @@ void mtk_cam_dvfs_init(struct mtk_cam_device *cam)
 	ret = of_property_read_string(dev->of_node, "mux_name", &mux_name);
 	dev_info(dev, "mux name(%s)\n", mux_name);
 	dvfs_info->mux = devm_clk_get(dev, mux_name);
-	xaga_cam_clk = dvfs_info->mux;
-	if (p_cam_clk_khz && xaga_cam_clk) {
-		clk_set_rate(xaga_cam_clk, (unsigned long)p_cam_clk_khz * 1000);
-		dev_info(dev, "XAGA-CAMCLK boot %d kHz -> %lu\n",
-			 p_cam_clk_khz, clk_get_rate(xaga_cam_clk));
+	rubens_cam_clk = dvfs_info->mux;
+	if (p_cam_clk_khz && rubens_cam_clk) {
+		clk_set_rate(rubens_cam_clk, (unsigned long)p_cam_clk_khz * 1000);
+		dev_info(dev, "RUBENS-CAMCLK boot %d kHz -> %lu\n",
+			 p_cam_clk_khz, clk_get_rate(rubens_cam_clk));
 	}
 
 	/* Get CLK source */

@@ -90,17 +90,7 @@
  * lot more complicated to retrofit.
  */
 
-/*
- * The 5s default is far too short for a first frame that has to run a
- * geometry-heavy scene through a 100+ MB tiler heap on a G610.  A 200k
- * full-screen triangle draw takes ~10s with the stock blob and ~5.2s with
- * panvk, and the opening frame of every AnTuTu Vulkan scene lands in the same
- * range: the queue would be declared timed out mid-frame, panthor escalated
- * to termination, and panvk then dereferenced the dead device.
- *
- * 60s only affects genuinely stuck jobs, which still get terminated.
- */
-#define JOB_TIMEOUT_MS				60000
+#define JOB_TIMEOUT_MS				5000
 
 #define MAX_CSG_PRIO				0xf
 
@@ -1623,7 +1613,7 @@ static int group_process_tiler_oom(struct panthor_group *group, u32 cs_id)
 		ret = panthor_heap_grow(heaps, heap_address,
 					renderpasses_in_flight,
 					pending_frag_count, &new_chunk_va);
-		drm_warn(&ptdev->base, "XAGA-OOM: grown cs%u ret=%d va=0x%llx",
+		drm_warn(&ptdev->base, "MTK-OOM: grown cs%u ret=%d va=0x%llx",
 			 cs_id, ret, new_chunk_va);
 	}
 
@@ -1728,7 +1718,7 @@ static bool cs_slot_process_irq_locked(struct panthor_device *ptdev,
 	if (events & CS_FAULT)
 		cs_slot_process_fault_event_locked(ptdev, csg_id, cs_id);
 
-	/* XAGA: the FW can raise TILER_OOM with ACK mirroring REQ (post-CSG
+	/* RUBENS: the FW can raise TILER_OOM with ACK mirroring REQ (post-CSG
 	 * resume implicit ack); (req ^ ack) misses it. Detect from REQ so the
 	 * event is serviced regardless of the ACK state.
 	 */

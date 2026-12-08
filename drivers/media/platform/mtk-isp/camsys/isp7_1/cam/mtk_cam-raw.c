@@ -44,7 +44,7 @@
 /* Vendor CAM_YUV (page 5) MAIN-table replay data, extracted from the Android
  * CQ dump; see isp/cam-yuv-plan.md. Only used when p_yuv is set. */
 #include "mtk_cam-yuv-tbl.h"
-/* Raw page-3 vendor MAIN blocks omitted from xaga_stats_arm(). */
+/* Raw page-3 vendor MAIN blocks omitted from rubens_stats_arm(). */
 #include "mtk_cam-raw-extra-tbl.h"
 /* Vendor raw 'servant' coefficient images (page-3 0x6000..0x77f4). */
 #include "mtk_cam-raw-servant-tbl.h"
@@ -55,14 +55,14 @@
 #endif
 
 /*
- * XAGA debug: xaga_cq_skip=1 stops the driver from pointing the CQ engine at
+ * RUBENS debug: rubens_cq_skip=1 stops the driver from pointing the CQ engine at
  * the table libccd composed, so the engine never executes that stream.  The
  * RAW then produces no frames (expected), but if the RAM corruption and the
  * display garbage also stop, the CQ command stream is what writes to memory:
  * GCE executes whatever it reads as instructions, and CMDQ_CODE_WRITE/MOVE
  * operands are arbitrary addresses.
  *
- * XAGA: keep the default at N (program the CQ).  The CQ is what makes the
+ * RUBENS: keep the default at N (program the CQ).  The CQ is what makes the
  * pipeline stream; skipping it leaves only a very small part of the pipeline
  * running, so "no corruption" under skip is not evidence of a fix.  Skipping
  * is only a diagnostic switch - set it to 1 to prove a suspect CQ stream is
@@ -75,10 +75,10 @@
  * working-buffer substitution in mtk_imgsys_hw_working_buf_addr_setup() and
  * the missing dma-ranges on hcp@0 / imgsys_fw.
  */
-static bool xaga_cq_skip;
-module_param(xaga_cq_skip, bool, 0644);
-MODULE_PARM_DESC(xaga_cq_skip,
-	"XAGA: diagnostic only - do not program the CQ base/desc registers (never run libccd's CQ)");
+static bool rubens_cq_skip;
+module_param(rubens_cq_skip, bool, 0644);
+MODULE_PARM_DESC(rubens_cq_skip,
+	"RUBENS: diagnostic only - do not program the CQ base/desc registers (never run libccd's CQ)");
 
 static unsigned int debug_raw;
 module_param(debug_raw, uint, 0644);
@@ -132,10 +132,10 @@ module_param(p_thr0_override, ulong, 0644);
 MODULE_PARM_DESC(p_thr0_override, "hex iova: override THR0 base (unmapped probe)");
 
 /* Last-composed CQ buffer (kernel va + iova), for the fault hook DRAM dump */
-static void *xaga_cq_va;
-static dma_addr_t xaga_cq_iova;
-static unsigned int xaga_cq_size;
-static const u32 xaga_aa_tbl[119] = {
+static void *rubens_cq_va;
+static dma_addr_t rubens_cq_iova;
+static unsigned int rubens_cq_size;
+static const u32 rubens_aa_tbl[119] = {
 	0x00000001, 0x00080008, 0x00240012, 0x00240012, 0x00600080, 0x02000200,
 	0x00000200, 0x00000fff, 0x0000ffff, 0x0000ffff, 0x0000ffff, 0x00000001,
 	0x00000001, 0x00000001, 0x00000ffe, 0x00000ffe, 0x00000ffe, 0x00040004,
@@ -162,26 +162,26 @@ static const u32 xaga_aa_tbl[119] = {
 /* Statistics DMA buffer: ULC writes AAHO (AE/AWB), AFO (AF), TNCSBO,
  * TSFSO_R1/R2, LTMSO and FLKO here. LSCI/AAI inputs also point into it as
  * zeroed scratch so the modules cannot fault on iova 0. */
-#define XAGA_STATS_SIZE		SZ_256K
-#define XAGA_ST_AAHO		0x0000	/* <= 0x5a00 */
-#define XAGA_ST_AFO		0x6000	/* <= 0x0be0 */
-#define XAGA_ST_TNCSBO		0x7000	/* <= 0x1000 */
-#define XAGA_ST_TSFSO1		0x8000	/* <= 0x01e0 */
-#define XAGA_ST_TSFSO2		0x8400	/* <= 0x01e0 */
-#define XAGA_ST_LTMSO		0x8800	/* <= 0x0400 */
-#define XAGA_ST_FLKO		0x9000	/* <= 0x0030 */
-#define XAGA_ST_LSCI		0xa000	/* 0x800 input scratch */
+#define RUBENS_STATS_SIZE		SZ_256K
+#define RUBENS_ST_AAHO		0x0000	/* <= 0x5a00 */
+#define RUBENS_ST_AFO		0x6000	/* <= 0x0be0 */
+#define RUBENS_ST_TNCSBO		0x7000	/* <= 0x1000 */
+#define RUBENS_ST_TSFSO1		0x8000	/* <= 0x01e0 */
+#define RUBENS_ST_TSFSO2		0x8400	/* <= 0x01e0 */
+#define RUBENS_ST_LTMSO		0x8800	/* <= 0x0400 */
+#define RUBENS_ST_FLKO		0x9000	/* <= 0x0030 */
+#define RUBENS_ST_LSCI		0xa000	/* 0x800 input scratch */
 
-static void *xaga_stats_va;
-static dma_addr_t xaga_stats_dma;
+static void *rubens_stats_va;
+static dma_addr_t rubens_stats_dma;
 /* FHO (frame handshaker) info entry: the hardware DMA-writes the per-frame
  * handshake block here, so it must be a mapped buffer of its own. Placing it
  * at work-buffer + 0x8000 faulted (the CQ work buffer maps exactly 0x8000) and
  * aborted the CQ frame handshake, leaving REG_FRAME_SEQ_NUM stuck at 0. */
-static void *xaga_fho_va;
-static dma_addr_t xaga_fho_dma;
-static int xaga_stats_dumps;
-static struct delayed_work xaga_stats_dwork;
+static void *rubens_fho_va;
+static dma_addr_t rubens_fho_dma;
+static int rubens_stats_dumps;
+static struct delayed_work rubens_stats_dwork;
 static int p_stats_dump = 1;
 module_param(p_stats_dump, int, 0644);
 static int p_regdump;
@@ -221,11 +221,11 @@ module_param(p_yuv_vb2, int, 0644);
 static int p_yuv_clr;
 module_param(p_yuv_clr, int, 0644);
 /* 1 = one-shot sweep of the raw and YUV register pages for any register whose
- * value equals xaga_yuv_dma (0x3f0000000), to name the engine that writes the
- * CAM_YUV scratch.  Prints XAGA-SRC lines once. */
+ * value equals rubens_yuv_dma (0x3f0000000), to name the engine that writes the
+ * CAM_YUV scratch.  Prints RUBENS-SRC lines once. */
 static int p_findsrc;
 module_param(p_findsrc, int, 0644);
-static bool xaga_findsrc_done;
+static bool rubens_findsrc_done;
 /* 1 = copy the CAM_YUV scratch (which the block demonstrably fills every frame)
  * into the main-stream V4L2 buffer at compose time, so the delivered frame
  * carries the image even though the ORIDMA destination register does not
@@ -238,8 +238,8 @@ static int p_yuv_pat;
 module_param(p_yuv_pat, int, 0644);
 
 /* defined further down; the copy helper needs them */
-static void *xaga_yuv_va;
-static dma_addr_t xaga_yuv_dma;
+static void *rubens_yuv_va;
+static dma_addr_t rubens_yuv_dma;
 static int p_copy_kb;
 
 /*
@@ -249,7 +249,7 @@ static int p_copy_kb;
  * whose pages had already been freed during stream teardown ("Unable to handle
  * kernel paging request", WnR=1, __pi_memcpy_generic from mtk_thread_irq_raw).
  */
-void xaga_yuv_frame_copy(struct vb2_buffer *vb)
+void rubens_yuv_frame_copy(struct vb2_buffer *vb)
 {
 	void *dst;
 	size_t sz;
@@ -258,7 +258,7 @@ void xaga_yuv_frame_copy(struct vb2_buffer *vb)
 	 * Bring-up only.  libccd's ORIDMA writes the V4L2 buffer directly -
 	 * exactly like stock - so this must never touch it.
 	 */
-	if (!p_yuv_copy || !xaga_yuv_va || !vb || !vb->num_planes)
+	if (!p_yuv_copy || !rubens_yuv_va || !vb || !vb->num_planes)
 		return;
 	dst = vb2_plane_vaddr(vb, 0);
 	sz = vb2_plane_size(vb, 0);
@@ -268,23 +268,23 @@ void xaga_yuv_frame_copy(struct vb2_buffer *vb)
 		sz = SZ_32M;
 	if (p_copy_kb && (size_t)p_copy_kb * 1024 < sz)
 		sz = (size_t)p_copy_kb * 1024;
-	memcpy(dst, xaga_yuv_va, sz);
-	pr_info_ratelimited("XAGA-YUV frame copy: %zu bytes src0=%08x dst=%px\n",
-			    sz, ((u32 *)xaga_yuv_va)[0], dst);
+	memcpy(dst, rubens_yuv_va, sz);
+	pr_info_ratelimited("RUBENS-YUV frame copy: %zu bytes src0=%08x dst=%px\n",
+			    sz, ((u32 *)rubens_yuv_va)[0], dst);
 }
-EXPORT_SYMBOL_GPL(xaga_yuv_frame_copy);
+EXPORT_SYMBOL_GPL(rubens_yuv_frame_copy);
 /* saved at compose time so the IRQ (where the scratch actually holds the frame)
  * can copy it into the buffer that will be delivered. */
-static void *xaga_mb_va;
-static size_t xaga_mb_sz;
-static u32 xaga_last_sof;
+static void *rubens_mb_va;
+static size_t rubens_mb_sz;
+static u32 rubens_last_sof;
 /* ring of main-stream buffers seen at compose time; the synthetic completion
  * dequeues the oldest queued one, so filling all of them guarantees the
  * delivered frame carries the image. */
-#define XAGA_MB_RING 8
-static void *xaga_mb_ring[XAGA_MB_RING];
-static int xaga_mb_n;
-static u64 xaga_last_copy_ns;
+#define RUBENS_MB_RING 8
+static void *rubens_mb_ring[RUBENS_MB_RING];
+static int rubens_mb_n;
+static u64 rubens_last_copy_ns;
 /* bytes per buffer for the p_yuv_copy==2 ring fill (0 = whole buffer) */
 static int p_copy_kb = 512;
 module_param(p_copy_kb, int, 0644);
@@ -300,14 +300,14 @@ static int p_statcfg = 1;
 module_param(p_statcfg, int, 0644);
 /*
  * 1 (default) = in CCD mode re-apply the curated statistics table to the raw
- * registers at apply/CQ-done (xaga_stats_arm).  That replay writes ~335
+ * registers at apply/CQ-done (rubens_stats_arm).  That replay writes ~335
  * registers including the AA/AF window blocks, which are also part of
  * libccd's image configuration - so it is a suspect for breaking frame
  * delivery on the CCD path.  0 = leave the registers alone.
  */
-/* XAGA: DO NOT default this on.
+/* RUBENS: DO NOT default this on.
  *
- * xaga_stats_arm() programs hardware registers straight from the SOF IRQ
+ * rubens_stats_arm() programs hardware registers straight from the SOF IRQ
  * path (and re-points the AAHO/AFO/TSFSO/LTMSO/TNCSBO DMA bases at our own
  * stats buffer), i.e. it programs CAM/YUV
  * outputs that the vendor never programs - on top of what libccd already
@@ -458,7 +458,7 @@ module_param(p_imgo_pak_val, int, 0644);
 extern int p_sofdump;
 
 /* one-shot CAM_YUV ORIDMA dump counter (see mtk_thread_irq_raw) */
-static int xaga_yuv_probe_left = 8;
+static int rubens_yuv_probe_left = 8;
 
 static int p_yuv;
 module_param(p_yuv, int, 0644);
@@ -537,14 +537,14 @@ module_param(p_raw_servant, int, 0644);
  * still driven by our own stats/IMGO sections). */
 static int p_raw_full;
 module_param(p_raw_full, int, 0644);
-static void *xaga_yuv_va;
-static dma_addr_t xaga_yuv_dma;
+static void *rubens_yuv_va;
+static dma_addr_t rubens_yuv_dma;
 /* Scratch for the raw page-3 0x45d0 coefficient DMA base pair. */
-static void *xaga_raw_extra_va;
-static dma_addr_t xaga_raw_extra_dma;
+static void *rubens_raw_extra_va;
+static dma_addr_t rubens_raw_extra_dma;
 
 /* YUV-page ORIDMAO output base offsets (REG_YUVO_R1_BASE .. TNCSYO_R1_BASE). */
-static const u32 xaga_yuv_out[] = {
+static const u32 rubens_yuv_out[] = {
 	0x4200, 0x42b0, 0x4360, 0x4410,	/* YUVO/BO/CO/DO_R1 */
 	0x44c0, 0x4570, 0x4620, 0x46d0,	/* YUVO/BO/CO/DO_R3 */
 	0x4780, 0x47c0, 0x4800, 0x4840,	/* YUVO/BO_R2, YUVO/BO_R4 */
@@ -557,10 +557,10 @@ static const u32 xaga_yuv_out[] = {
 
 /* Fill the 10-value IMGO ORIDMA block (see layout above). */
 
-static dma_addr_t xaga_imgo_iova, xaga_aao_iova;
-static unsigned int xaga_w, xaga_h;
-static void *xaga_aao_va;	/* meta (AAO stats) buffer VA */
-static unsigned int xaga_aao_size;
+static dma_addr_t rubens_imgo_iova, rubens_aao_iova;
+static unsigned int rubens_w, rubens_h;
+static void *rubens_aao_va;	/* meta (AAO stats) buffer VA */
+static unsigned int rubens_aao_size;
 
 static int debug_dump_fbc;
 module_param(debug_dump_fbc, int, 0644);
@@ -1742,25 +1742,25 @@ void dbload_force(struct mtk_raw_device *dev)
 		val, val | CTL_DB_LOAD_FORCE);
 }
 
-static void xaga_stats_dump_work(struct work_struct *work)
+static void rubens_stats_dump_work(struct work_struct *work)
 {
-	if (xaga_stats_va) {
-		print_hex_dump(KERN_INFO, "XAGA-STATS AAHO ",
+	if (rubens_stats_va) {
+		print_hex_dump(KERN_INFO, "RUBENS-STATS AAHO ",
 			       DUMP_PREFIX_OFFSET, 16, 4,
-			       xaga_stats_va + XAGA_ST_AAHO, 0x100, false);
-		print_hex_dump(KERN_INFO, "XAGA-STATS AFO  ",
+			       rubens_stats_va + RUBENS_ST_AAHO, 0x100, false);
+		print_hex_dump(KERN_INFO, "RUBENS-STATS AFO  ",
 			       DUMP_PREFIX_OFFSET, 16, 4,
-			       xaga_stats_va + XAGA_ST_AFO, 0x60, false);
-		print_hex_dump(KERN_INFO, "XAGA-STATS TNC  ",
+			       rubens_stats_va + RUBENS_ST_AFO, 0x60, false);
+		print_hex_dump(KERN_INFO, "RUBENS-STATS TNC  ",
 			       DUMP_PREFIX_OFFSET, 16, 4,
-			       xaga_stats_va + XAGA_ST_TNCSBO, 0x40, false);
+			       rubens_stats_va + RUBENS_ST_TNCSBO, 0x40, false);
 	}
-	if (++xaga_stats_dumps < 12)
-		schedule_delayed_work(&xaga_stats_dwork, msecs_to_jiffies(500));
+	if (++rubens_stats_dumps < 12)
+		schedule_delayed_work(&rubens_stats_dwork, msecs_to_jiffies(500));
 }
 
 /*
- * XAGA mainline: kernel-side minimal CQ composer.
+ * RUBENS mainline: kernel-side minimal CQ composer.
  *
  * The vendor design sends CAM_CMD_FRAME to the CCD via rpmsg, and a
  * userspace daemon (libccd.so) reads it, composes the CQ descriptor table
@@ -1785,7 +1785,7 @@ static void xaga_stats_dump_work(struct work_struct *work)
 
 
 /*
- * XAGA hybrid: with libccd as the composer the image path works but
+ * RUBENS hybrid: with libccd as the composer the image path works but
  * libccd only programs the statistics DMAs when its tuning blob enables them,
  * and even then it cannot configure the windows (that config lives in
  * libccd-internal structs fed from the frame parameters).
@@ -1803,36 +1803,36 @@ static void xaga_stats_dump_work(struct work_struct *work)
  * CQ-done IRQ was a bug: it hit "kernel BUG at mm/vmalloc.c" via
  * dma_common_pages_remap -> __get_vm_area_node.
  */
-void xaga_stats_setup(struct mtk_raw_device *dev)
+void rubens_stats_setup(struct mtk_raw_device *dev)
 {
-	if (xaga_stats_va)
+	if (rubens_stats_va)
 		return;
-	xaga_stats_va = dma_alloc_coherent(dev->dev, XAGA_STATS_SIZE,
-					   &xaga_stats_dma, GFP_KERNEL);
-	if (!xaga_stats_va) {
-		dev_info(dev->dev, "XAGA-ARM stats alloc failed\n");
+	rubens_stats_va = dma_alloc_coherent(dev->dev, RUBENS_STATS_SIZE,
+					   &rubens_stats_dma, GFP_KERNEL);
+	if (!rubens_stats_va) {
+		dev_info(dev->dev, "RUBENS-ARM stats alloc failed\n");
 		return;
 	}
-	memset(xaga_stats_va, 0, XAGA_STATS_SIZE);
+	memset(rubens_stats_va, 0, RUBENS_STATS_SIZE);
 	if (p_stats_dump) {
-		xaga_stats_dumps = 0;
-		INIT_DELAYED_WORK(&xaga_stats_dwork, xaga_stats_dump_work);
-		schedule_delayed_work(&xaga_stats_dwork, msecs_to_jiffies(1000));
+		rubens_stats_dumps = 0;
+		INIT_DELAYED_WORK(&rubens_stats_dwork, rubens_stats_dump_work);
+		schedule_delayed_work(&rubens_stats_dwork, msecs_to_jiffies(1000));
 	}
 }
 
 /* Register half.  IRQ-safe: no allocation, only writel_relaxed. */
-void xaga_stats_arm(struct mtk_raw_device *dev)
+void rubens_stats_arm(struct mtk_raw_device *dev)
 {
 	u32 lo, hi;
 
 	if (!p_arm)
 		return;
-	if (!xaga_stats_va)
+	if (!rubens_stats_va)
 		return;
 
-	lo = (u32)(xaga_stats_dma & 0xffffffff);
-	hi = (u32)((xaga_stats_dma >> 32) & 0xf);
+	lo = (u32)(rubens_stats_dma & 0xffffffff);
+	hi = (u32)((rubens_stats_dma >> 32) & 0xf);
 
 
 	/* LTMSO size (the composer writes this programmatically) */
@@ -1842,19 +1842,19 @@ void xaga_stats_arm(struct mtk_raw_device *dev)
 	writel_relaxed(0,     dev->base + 0x4cfc);
 
 	/* ULC DMA bases -> regions inside our own buffer */
-#define XAGA_ARM_BASE(_reg, _off)					\
+#define RUBENS_ARM_BASE(_reg, _off)					\
 	do {								\
 		writel_relaxed(lo + (_off), dev->base + (_reg));	\
 		writel_relaxed(hi, dev->base + (_reg) + 4);		\
 	} while (0)
-	XAGA_ARM_BASE(0x4b40, XAGA_ST_TNCSBO);
-	XAGA_ARM_BASE(0x49e0, XAGA_ST_AAHO);
-	XAGA_ARM_BASE(0x4bf0, XAGA_ST_AFO);
-	XAGA_ARM_BASE(0x4ca0, XAGA_ST_TSFSO1);
-	XAGA_ARM_BASE(0x4de0, XAGA_ST_TSFSO2);
-	XAGA_ARM_BASE(0x4d20, XAGA_ST_FLKO);
-	XAGA_ARM_BASE(0x4ce0, XAGA_ST_LTMSO);
-#undef XAGA_ARM_BASE
+	RUBENS_ARM_BASE(0x4b40, RUBENS_ST_TNCSBO);
+	RUBENS_ARM_BASE(0x49e0, RUBENS_ST_AAHO);
+	RUBENS_ARM_BASE(0x4bf0, RUBENS_ST_AFO);
+	RUBENS_ARM_BASE(0x4ca0, RUBENS_ST_TSFSO1);
+	RUBENS_ARM_BASE(0x4de0, RUBENS_ST_TSFSO2);
+	RUBENS_ARM_BASE(0x4d20, RUBENS_ST_FLKO);
+	RUBENS_ARM_BASE(0x4ce0, RUBENS_ST_LTMSO);
+#undef RUBENS_ARM_BASE
 
 	/*
 	 * MOD6_EN is left alone by default: ORing 0x08 in at CQ-done was tried
@@ -1869,8 +1869,8 @@ void xaga_stats_arm(struct mtk_raw_device *dev)
 			       dev->base + REG_CTL_MOD6_EN);
 	}
 
-	dev_info(dev->dev, "XAGA-ARM stats DMAs armed @0x%llx\n",
-		 (u64)xaga_stats_dma);
+	dev_info(dev->dev, "RUBENS-ARM stats DMAs armed @0x%llx\n",
+		 (u64)rubens_stats_dma);
 }
 
 
@@ -1894,11 +1894,11 @@ void apply_cq(struct mtk_raw_device *dev,
 			"apply raw%d cq - addr:0x%llx ,size:%d/%d,offset:%d\n",
 			dev->id, cq_addr, cq_size, sub_cq_size, sub_cq_offset);
 
-	xaga_cq_iova = cq_addr + cq_offset;
-	xaga_cq_size = cq_size;
+	rubens_cq_iova = cq_addr + cq_offset;
+	rubens_cq_size = cq_size;
 
 	/*
-	 * XAGA: out-of-band TG start for the libccd path.
+	 * RUBENS: out-of-band TG start for the libccd path.
 	 *
 	 * The CQ table libccd composes writes VF_CON=0 and relies on the
 	 * vendor's out-of-band mtk_cam_req_seninf_change() to raise
@@ -1928,7 +1928,7 @@ void apply_cq(struct mtk_raw_device *dev,
 			       dev->base_inner + REG_TG_VF_CON);
 
 		/*
-		 * XAGA: also raise the software VF flag.
+		 * RUBENS: also raise the software VF flag.
 		 *
 		 * The SOF worker drops every FRAME_START while
 		 * raw_dev->vf_en == 0 ("skip sof event when vf off"), so
@@ -1945,13 +1945,13 @@ void apply_cq(struct mtk_raw_device *dev,
 		atomic_set(&dev->vf_en, 1);
 
 		/*
-		 * XAGA: prove whether the TG-start path actually ran, and what the
+		 * RUBENS: prove whether the TG-start path actually ran, and what the
 		 * registers hold afterwards.  Without this there is no way to tell
 		 * an apply_cq(initial=1) that never happened from one that ran but
 		 * whose TG bits were clobbered before the first SOF.
 		 */
 		dev_info(dev->dev,
-			 "XAGA-TGSTART cq=0x%llx sen_mode=0x%x vf_con=0x%x rd_sen=0x%x rd_vf=0x%x vf_en=%d\n",
+			 "RUBENS-TGSTART cq=0x%llx sen_mode=0x%x vf_con=0x%x rd_sen=0x%x rd_vf=0x%x vf_en=%d\n",
 			 (u64)cq_addr,
 			 sen, vf,
 			 readl_relaxed(dev->base + REG_TG_SEN_MODE),
@@ -1965,9 +1965,9 @@ void apply_cq(struct mtk_raw_device *dev,
 		if (p_thr0_override)
 			main = (dma_addr_t)p_thr0_override;
 
-		if (xaga_cq_skip) {
+		if (rubens_cq_skip) {
 			dev_info(dev->dev,
-				 "XAGA-CQ SKIP: main=0x%llx/%u sub=0x%llx/%u left unprogrammed; engine keeps its reset values\n",
+				 "RUBENS-CQ SKIP: main=0x%llx/%u sub=0x%llx/%u left unprogrammed; engine keeps its reset values\n",
 				 (u64)main, cq_size, (u64)sub, sub_cq_size);
 		} else {
 			writel_relaxed(dmaaddr_lsb(main),
@@ -1986,7 +1986,7 @@ void apply_cq(struct mtk_raw_device *dev,
 		}
 
 		dev_info(dev->dev,
-			 "XAGA-CQ apply: main=0x%llx size=%u sub=0x%llx/%u offset=%u trigger=%d hsf=%d | RD base=0x%x size=%u\n",
+			 "RUBENS-CQ apply: main=0x%llx size=%u sub=0x%llx/%u offset=%u trigger=%d hsf=%d | RD base=0x%x size=%u\n",
 			 (u64)main, cq_size, (u64)sub, sub_cq_size, sub_cq_offset,
 			 trigger,
 			 dev->pipeline->res_config.enable_hsf_raw,
@@ -1997,7 +1997,7 @@ void apply_cq(struct mtk_raw_device *dev,
 		 * SCQ engine runs off SUB_THR0_2, programmed above.
 		 */
 
-		/* XAGA: point the CQI input bases at the composed CQ table
+		/* RUBENS: point the CQI input bases at the composed CQ table
 		 * *before* the first trigger.
 		 *
 		 * The CQ trigger kicks a DB-load fetch that reads through the
@@ -2012,7 +2012,7 @@ void apply_cq(struct mtk_raw_device *dev,
 		 * engine where libccd's table is, it does not compose it.
 		 */
 		/*
-		 * XAGA: this block must run for the libccd path too.  It was
+		 * RUBENS: this block must run for the libccd path too.  It was
 		 * wrapped in `if (!ut_mode)` while ut_mode defaults to 1, so it
 		 * never ran: the CQI input bases stayed 0, the first trigger
 		 * faulted on iova 0, the CQ engine latched stuck, the composed
@@ -2027,7 +2027,7 @@ void apply_cq(struct mtk_raw_device *dev,
 		 * buffer before the first trigger.
 		 */
 		/*
-		 * XAGA: the CQI base ADDRESS writes that used to live here have
+		 * RUBENS: the CQI base ADDRESS writes that used to live here have
 		 * been REMOVED to match downstream.
 		 *
 		 * Downstream's apply_cq() never writes REG_CQI_R*_BASE; it only
@@ -2067,18 +2067,18 @@ void apply_cq(struct mtk_raw_device *dev,
 		 * same window registers at frame start.
 		 */
 		/*
-		 * XAGA: leave this OFF by default.  The curated statistics
+		 * RUBENS: leave this OFF by default.  The curated statistics
 		 * table arms the ULC statistics DMAs with a window that runs
 		 * one buffer-length past the end of the 256K stats buffer
-		 * (observed: hardware write fault at xaga_stats_dma + 0x40000,
-		 * exactly XAGA_STATS_SIZE), which raises an IOMMU translation
+		 * (observed: hardware write fault at rubens_stats_dma + 0x40000,
+		 * exactly RUBENS_STATS_SIZE), which raises an IOMMU translation
 		 * fault on M4U port 14 and aborts the frame.  Stock downstream
 		 * lets libccd's composed CQ drive the statistics DMAs, so
 		 * default to that and only arm manually with p_armstat=1.
 		 */
 		if (p_armstat) {
-			xaga_stats_setup(dev);
-			xaga_stats_arm(dev);
+			rubens_stats_setup(dev);
+			rubens_stats_arm(dev);
 		}
 
 		if (trigger)
@@ -2096,7 +2096,7 @@ void apply_cq(struct mtk_raw_device *dev,
 			mdelay(10);
 			p1 = readl(dev->base + REG_CTL_MOD5_EN);
 			dev_info(dev->dev,
-				 "XAGA-PROBE MOD5=%08x->%08x (want 155) INT6=%08x INT7=%08x CQ_EN=%08x THR0=%08x/%x/%x\n",
+				 "RUBENS-PROBE MOD5=%08x->%08x (want 155) INT6=%08x INT7=%08x CQ_EN=%08x THR0=%08x/%x/%x\n",
 				 p0, p1,
 				 readl(dev->base + REG_CTL_RAW_INT6_STAT),
 				 readl(dev->base + REG_CTL_RAW_INT7_STAT),
@@ -3280,7 +3280,7 @@ static bool is_sub_sample_sensor_timing(struct mtk_raw_device *dev)
 }
 
 /*
- * XAGA: the RAW interrupt enables are programmed from libccd's CQ at
+ * RUBENS: the RAW interrupt enables are programmed from libccd's CQ at
  * stream-on and are never cleared by the kernel.  If the pipe is torn down
  * while the sensor keeps streaming, VS/SOF re-assert forever: the handler
  * bails at "raw pipeline is disabled", returns IRQ_HANDLED without masking
@@ -3289,7 +3289,7 @@ static bool is_sub_sample_sensor_timing(struct mtk_raw_device *dev)
  * interrupts once the disabled-pipe path has clearly become a storm (this
  * threshold is never reached during a normal run).
  */
-static void xaga_raw_mask_on_teardown(struct mtk_raw_device *raw_dev)
+static void rubens_raw_mask_on_teardown(struct mtk_raw_device *raw_dev)
 {
 	static atomic_t storm = ATOMIC_INIT(0);
 	static DEFINE_RATELIMIT_STATE(_rs, 5 * HZ, 1);
@@ -3326,7 +3326,7 @@ static irqreturn_t mtk_irq_raw(int irq, void *data)
 	cq2_done_status	 = readl_relaxed(raw_dev->base + REG_CTL_RAW_INT7_STAT);
 
 	/*
-	 * XAGA: the RAW gets only VSYNC and never a SOF, while the MRAW on the
+	 * RUBENS: the RAW gets only VSYNC and never a SOF, while the MRAW on the
 	 * same sensor gets ~889 SOFs.  The kernel does not program RAW_INT_EN;
 	 * the enable comes from libccd's CQ.  Log it so we can see whether
 	 * SOF (bit 8) is actually enabled for this pipe.
@@ -3338,7 +3338,7 @@ static irqreturn_t mtk_irq_raw(int irq, void *data)
 		 * life of the boot and cannot be re-armed by `dmesg -C`, which
 		 * silently made this log useless in rounds 55/56. */
 		dev_info_ratelimited(dev,
-			 "XAGA-RAWEN INT_EN=0x%x INT_STAT=0x%x SOF_EN=%d VS_EN=%d\n",
+			 "RUBENS-RAWEN INT_EN=0x%x INT_STAT=0x%x SOF_EN=%d VS_EN=%d\n",
 			 en, irq_status,
 			 !!(en & SOF_INT_ST), !!(en & VS_INT_ST));
 	}
@@ -3362,7 +3362,7 @@ static irqreturn_t mtk_irq_raw(int irq, void *data)
 	if (unlikely(!raw_dev->pipeline || !raw_dev->pipeline->enabled_raw)) {
 		dev_dbg(dev, "%s: %i: raw pipeline is disabled\n",
 			__func__, raw_dev->id);
-		xaga_raw_mask_on_teardown(raw_dev);
+		rubens_raw_mask_on_teardown(raw_dev);
 		goto ctx_not_found;
 	}
 
@@ -3388,7 +3388,7 @@ static irqreturn_t mtk_irq_raw(int irq, void *data)
 		 * break frame completion.
 		 */
 		if (p_armstat)
-			xaga_stats_arm(raw_dev);
+			rubens_stats_arm(raw_dev);
 	}
 	/* DMAO done, only for AFO */
 	if (dmao_done_status & AFO_DONE_ST) {
@@ -3449,7 +3449,7 @@ static irqreturn_t mtk_irq_raw(int irq, void *data)
 		if (p_sofdump && n < 14) {
 			n++;
 			dev_info(raw_dev->dev,
-				 "XAGA-IRQ[%d] type=0x%x slave=%d sof=%d vsync=%d\n",
+				 "RUBENS-IRQ[%d] type=0x%x slave=%d sof=%d vsync=%d\n",
 				 n, irq_info.irq_type, raw_dev->is_slave,
 				 raw_dev->sof_count, raw_dev->vsync_count);
 		}
@@ -3513,7 +3513,7 @@ ctx_not_found:
  * writes). Reads the first 4 KB of the buffer the IMGO BASE register points
  * at.
  */
-static void xaga_imgo_probe(struct mtk_raw_device *dev, char *out, size_t len)
+static void rubens_imgo_probe(struct mtk_raw_device *dev, char *out, size_t len)
 {
 	struct iommu_domain *domain = iommu_get_domain_for_dev(dev->dev);
 	u32 lo = readl_relaxed(dev->base + 0x4880);
@@ -3547,7 +3547,7 @@ static void xaga_imgo_probe(struct mtk_raw_device *dev, char *out, size_t len)
 /* Probe the CAM_YUV ORIDMA target through the IOMMU: is the image actually
  * landing in the buffer the YUVO_R1 BASE register points at?
  */
-static void xaga_yuv_probe_data(struct mtk_raw_device *dev, char *out, size_t len)
+static void rubens_yuv_probe_data(struct mtk_raw_device *dev, char *out, size_t len)
 {
 	struct iommu_domain *domain = iommu_get_domain_for_dev(dev->dev);
 	u32 lo = readl_relaxed(dev->yuv_base + 0x4200);
@@ -3579,12 +3579,12 @@ static void xaga_yuv_probe_data(struct mtk_raw_device *dev, char *out, size_t le
 
 /* Dump every CAM_YUV ORIDMA channel (base/msb/xsize/ysize/err) so a wrong or
  * stale output base is visible mid-stream. Used while debugging CAM_YUV. */
-static void xaga_yuv_probe_regs(struct mtk_raw_device *dev, char *out, size_t len)
+static void rubens_yuv_probe_regs(struct mtk_raw_device *dev, char *out, size_t len)
 {
 	int i, n = 0;
 
-	for (i = 0; i < ARRAY_SIZE(xaga_yuv_out) && n < len; i++) {
-		u32 off = xaga_yuv_out[i];
+	for (i = 0; i < ARRAY_SIZE(rubens_yuv_out) && n < len; i++) {
+		u32 off = rubens_yuv_out[i];
 
 		n += scnprintf(out + n, len - n,
 			       "%04x:%08x/%x %x/%x e%x | ",
@@ -3607,11 +3607,11 @@ static void xaga_yuv_probe_regs(struct mtk_raw_device *dev, char *out, size_t le
 
 /* Every RAW-block output DMA that can be pointed at DRAM. Same
  * base/msb xsize/ysize readback as the YUV probe, so each programmed range can
- * be checked against the IOVAs XAGA-MAPDMABUF reported. If the CAM_YUV ORIDMA
+ * be checked against the IOVAs RUBENS-MAPDMABUF reported. If the CAM_YUV ORIDMA
  * bounds are correct (they are), the write that corrupts the display must come
  * from one of these.
  */
-static const u32 xaga_raw_dma_out[] = {
+static const u32 rubens_raw_dma_out[] = {
 	0x4880,	/* IMGO_R1 */
 	0x4930,	/* FHO_R1 */
 	0x49e0,	/* AAHO_R1 */
@@ -3626,12 +3626,12 @@ static const u32 xaga_raw_dma_out[] = {
 	0x4de0,	/* TSFSO_R2 */
 };
 
-static void xaga_raw_dma_probe(struct mtk_raw_device *dev, char *out, size_t len)
+static void rubens_raw_dma_probe(struct mtk_raw_device *dev, char *out, size_t len)
 {
 	int i, n = 0;
 
-	for (i = 0; i < ARRAY_SIZE(xaga_raw_dma_out) && n < (int)len; i++) {
-		u32 off = xaga_raw_dma_out[i];
+	for (i = 0; i < ARRAY_SIZE(rubens_raw_dma_out) && n < (int)len; i++) {
+		u32 off = rubens_raw_dma_out[i];
 
 		n += scnprintf(out + n, len - n, "%04x:%08x/%x %x/%x | ",
 			       off,
@@ -3662,7 +3662,7 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 			irq_info.frame_idx);
 		if (p_regdump)
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-REG t=%d seq=%d/%d CQ_EN=%08x/%08x SUBEN=%08x SUBCTL=%08x THR0CTL=%08x TRIG=%08x PERIOD=%08x PASS1=%08x INT6=%08x INT7=%08x VF=%08x MOD5=%x MOD6=%x\n",
+				"RUBENS-REG t=%d seq=%d/%d CQ_EN=%08x/%08x SUBEN=%08x SUBCTL=%08x THR0CTL=%08x TRIG=%08x PERIOD=%08x PASS1=%08x INT6=%08x INT7=%08x VF=%08x MOD5=%x MOD6=%x\n",
 				irq_info.irq_type, irq_info.frame_idx_inner,
 				irq_info.frame_idx,
 				readl_relaxed(raw_dev->base + REG_CQ_EN),
@@ -3680,7 +3680,7 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 				readl_relaxed(raw_dev->base + REG_CTL_MOD6_EN));
 		if (p_regdump)
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-YINT raw=%08x yuv=%08x yuvint2=%08x yuvint4=%08x YUVO=%08x/%x BO=%08x/%x CO=%08x/%x\n",
+				"RUBENS-YINT raw=%08x yuv=%08x yuvint2=%08x yuvint4=%08x YUVO=%08x/%x BO=%08x/%x CO=%08x/%x\n",
 				readl_relaxed(raw_dev->base + REG_CTL_RAW_INT_STAT),
 				readl_relaxed(raw_dev->yuv_base + REG_CTL_RAW_INT_STAT),
 				readl_relaxed(raw_dev->yuv_base + REG_CTL_RAW_INT2_STAT),
@@ -3694,7 +3694,7 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 
 		if (p_regdump)
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-FEED raw[en=%08x e2=%08x e3=%08x c=%08x m5=%08x m6=%08x path=%08x int=%08x rq=%08x rd=%08x] "
+				"RUBENS-FEED raw[en=%08x e2=%08x e3=%08x c=%08x m5=%08x m6=%08x path=%08x int=%08x rq=%08x rd=%08x] "
 				"yuv[en=%08x e2=%08x e3=%08x c=%08x m5=%08x m6=%08x int=%08x rq=%08x rd=%08x]\n",
 				readl_relaxed(raw_dev->base + 0x000),
 				readl_relaxed(raw_dev->base + 0x004),
@@ -3718,7 +3718,7 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 
 		if (p_regdump)
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-TG raw tg=%08x/%08x/%08x/%08x crop=%08x/%08x/%08x/%08x dcif=%08x SEN=%08x/%08x/%08x\n",
+				"RUBENS-TG raw tg=%08x/%08x/%08x/%08x crop=%08x/%08x/%08x/%08x dcif=%08x SEN=%08x/%08x/%08x\n",
 				readl_relaxed(raw_dev->base + 0x700),
 				readl_relaxed(raw_dev->base + 0x704),
 				readl_relaxed(raw_dev->base + 0x708),
@@ -3733,7 +3733,7 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 				readl_relaxed(raw_dev->base + 0x768));
 		if (p_regdump)
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-YUVCTL yuv %08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
+				"RUBENS-YUVCTL yuv %08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
 				readl_relaxed(raw_dev->yuv_base + 0x000),
 				readl_relaxed(raw_dev->yuv_base + 0x004),
 				readl_relaxed(raw_dev->yuv_base + 0x008),
@@ -3745,7 +3745,7 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 
 		if (p_regdump)
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-YUVCON Y %08x/%08x/%08x U %08x/%08x/%08x V %08x/%08x/%08x fbcsel=%08x pak=%08x\n",
+				"RUBENS-YUVCON Y %08x/%08x/%08x U %08x/%08x/%08x V %08x/%08x/%08x fbcsel=%08x pak=%08x\n",
 				readl_relaxed(raw_dev->yuv_base + 0x4200 + 0x1c),
 				readl_relaxed(raw_dev->yuv_base + 0x4200 + 0x20),
 				readl_relaxed(raw_dev->yuv_base + 0x4200 + 0x24),
@@ -3770,33 +3770,33 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 		 * path, where the buffer being handed back is known and still queued.
 		 */
 
-		if (p_findsrc && !xaga_findsrc_done) {
-			u32 bv = (u32)(xaga_yuv_dma & 0xffffffff);
+		if (p_findsrc && !rubens_findsrc_done) {
+			u32 bv = (u32)(rubens_yuv_dma & 0xffffffff);
 			u32 o;
 
-			xaga_findsrc_done = true;
+			rubens_findsrc_done = true;
 			for (o = 0; o < 0x8000; o += 4) {
 				u32 v = readl_relaxed(raw_dev->base + o);
 
 				if (v == bv)
-					dev_info(raw_dev->dev, "XAGA-SRC raw %05x = %08x\n", o, v);
+					dev_info(raw_dev->dev, "RUBENS-SRC raw %05x = %08x\n", o, v);
 				v = readl_relaxed(raw_dev->yuv_base + o);
 				if (v == bv)
-					dev_info(raw_dev->dev, "XAGA-SRC yuv %05x = %08x\n", o, v);
+					dev_info(raw_dev->dev, "RUBENS-SRC yuv %05x = %08x\n", o, v);
 			}
 		}
 
 		if (p_regdump)
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-BUF yuv va=%px iova=%pad w=%08x/%08x/%08x | stats va=%px iova=%pad w=%08x/%08x/%08x\n",
-				xaga_yuv_va, &xaga_yuv_dma,
-				xaga_yuv_va ? ((u32 *)xaga_yuv_va)[0] : 0,
-				xaga_yuv_va ? ((u32 *)xaga_yuv_va)[1] : 0,
-				xaga_yuv_va ? ((u32 *)xaga_yuv_va)[2] : 0,
-				xaga_stats_va, &xaga_stats_dma,
-				xaga_stats_va ? ((u32 *)xaga_stats_va)[0] : 0,
-				xaga_stats_va ? ((u32 *)xaga_stats_va)[1] : 0,
-				xaga_stats_va ? ((u32 *)xaga_stats_va)[2] : 0);
+				"RUBENS-BUF yuv va=%px iova=%pad w=%08x/%08x/%08x | stats va=%px iova=%pad w=%08x/%08x/%08x\n",
+				rubens_yuv_va, &rubens_yuv_dma,
+				rubens_yuv_va ? ((u32 *)rubens_yuv_va)[0] : 0,
+				rubens_yuv_va ? ((u32 *)rubens_yuv_va)[1] : 0,
+				rubens_yuv_va ? ((u32 *)rubens_yuv_va)[2] : 0,
+				rubens_stats_va, &rubens_stats_dma,
+				rubens_stats_va ? ((u32 *)rubens_stats_va)[0] : 0,
+				rubens_stats_va ? ((u32 *)rubens_stats_va)[1] : 0,
+				rubens_stats_va ? ((u32 *)rubens_stats_va)[2] : 0);
 
 		if (p_regdump && p_imgo) {
 			char probe[160];
@@ -3810,9 +3810,9 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 			writel(0x119, raw_dev->base + 0x4070);
 			dbg_chk = readl(raw_dev->base + 0x4074);
 
-			xaga_imgo_probe(raw_dev, probe, sizeof(probe));
+			rubens_imgo_probe(raw_dev, probe, sizeof(probe));
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-IMGO t=%d base=%08x/%x ofst=%08x xsize=%08x ysize=%08x stride=%08x conv=%08x con0=%08x err=%08x pak=%08x fbc=%08x/%08x ctl_en=%08x len=%08x chk=%08x | %s\n",
+				"RUBENS-IMGO t=%d base=%08x/%x ofst=%08x xsize=%08x ysize=%08x stride=%08x conv=%08x con0=%08x err=%08x pak=%08x fbc=%08x/%08x ctl_en=%08x len=%08x chk=%08x | %s\n",
 				irq_info.irq_type,
 				readl_relaxed(raw_dev->base + 0x4880),
 				readl_relaxed(raw_dev->base + 0x4884),
@@ -3834,12 +3834,12 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 		if (p_regdump && p_yuv) {
 			char yprobe[256];
 
-			xaga_yuv_probe_data(raw_dev, yprobe, sizeof(yprobe));
-			dev_info_ratelimited(raw_dev->dev, "XAGA-YUVDAT %s\n", yprobe);
+			rubens_yuv_probe_data(raw_dev, yprobe, sizeof(yprobe));
+			dev_info_ratelimited(raw_dev->dev, "RUBENS-YUVDAT %s\n", yprobe);
 		}
 
-		if (p_regdump && p_yuv && xaga_yuv_va) {
-			u32 *yp = xaga_yuv_va;
+		if (p_regdump && p_yuv && rubens_yuv_va) {
+			u32 *yp = rubens_yuv_va;
 			u32 ysum = 0;
 			int k, ynz = 0;
 
@@ -3849,19 +3849,19 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 				ysum += yp[k];
 			}
 			dev_info_ratelimited(raw_dev->dev,
-				"XAGA-YUV t=%d nz=%d/1024 csum=%08x w0=%08x/%08x/%08x/%08x\n",
+				"RUBENS-YUV t=%d nz=%d/1024 csum=%08x w0=%08x/%08x/%08x/%08x\n",
 				irq_info.irq_type, ynz, ysum,
 				yp[0], yp[1], yp[2], yp[3]);
 			if (p_regdump) {
 				char yregs[1400];
 
-				xaga_yuv_probe_regs(raw_dev, yregs, sizeof(yregs));
+				rubens_yuv_probe_regs(raw_dev, yregs, sizeof(yregs));
 				dev_info_ratelimited(raw_dev->dev,
-					"XAGA-YUVDMA %s\n", yregs);
+					"RUBENS-YUVDMA %s\n", yregs);
 			}
 		}
 
-		/* XAGA: one-shot dump of every CAM_YUV ORIDMA channel after the
+		/* RUBENS: one-shot dump of every CAM_YUV ORIDMA channel after the
 		 * composed CQ has been applied. The CAM_YUV block writing past
 		 * its buffer corrupts the display framebuffer without raising an
 		 * IOMMU fault (the write lands in mapped memory), so the
@@ -3874,17 +3874,17 @@ static irqreturn_t mtk_thread_irq_raw(int irq, void *data)
 		 * CQ carried a base for it. Reading after a few frames guarantees we
 		 * dump the applied state.
 		 */
-		if (p_sofdump && xaga_yuv_probe_left > 0 &&
+		if (p_sofdump && rubens_yuv_probe_left > 0 &&
 		    irq_info.frame_idx_inner >= 3) {
 			char yregs[1400];
 			char rregs[900];
 
-			xaga_yuv_probe_left--;
-			xaga_yuv_probe_regs(raw_dev, yregs, sizeof(yregs));
-			xaga_raw_dma_probe(raw_dev, rregs, sizeof(rregs));
-			dev_info(raw_dev->dev, "XAGA-RAWDMA f%u t%u %s\n",
+			rubens_yuv_probe_left--;
+			rubens_yuv_probe_regs(raw_dev, yregs, sizeof(yregs));
+			rubens_raw_dma_probe(raw_dev, rregs, sizeof(rregs));
+			dev_info(raw_dev->dev, "RUBENS-RAWDMA f%u t%u %s\n",
 				 irq_info.frame_idx_inner, irq_info.irq_type, rregs);
-			dev_info(raw_dev->dev, "XAGA-YUVDMA f%u t%u %s\n",
+			dev_info(raw_dev->dev, "RUBENS-YUVDMA f%u t%u %s\n",
 				 irq_info.frame_idx_inner, irq_info.irq_type, yregs);
 		}
 
@@ -5116,7 +5116,7 @@ int mtk_raw_set_src_pad_fmt(struct v4l2_subdev *sd,
 
 	fmt_desc = &node->desc.fmts[node->desc.default_fmt_idx];
 	/*
-	 * XAGA mainline: the Android HAL passes the resource configuration
+	 * RUBENS mainline: the Android HAL passes the resource configuration
 	 * through V4L2_CID_MTK_CAM_RAW_RESOURCE_CALC (cached in
 	 * pipe->user_res), not through a user pointer smuggled into
 	 * v4l2_subdev_format.reserved[]. Upstream isp7x dropped this lookup
@@ -5129,7 +5129,7 @@ int mtk_raw_set_src_pad_fmt(struct v4l2_subdev *sd,
 	if (!mtk_raw_fmt_get_res(sd, fmt, &res))
 		res = pipe->user_res;
 
-	pr_info("XAGA-SFMT pad=%d(%s) which=%d w=%u h=%u code=0x%x\n",
+	pr_info("RUBENS-SFMT pad=%d(%s) which=%d w=%u h=%u code=0x%x\n",
 		fmt->pad, node->desc.name, fmt->which,
 		fmt->format.width, fmt->format.height, fmt->format.code);
 
@@ -6441,7 +6441,7 @@ mtk_cam_dev_node_desc output_queues[] = {
 		.link_flags = MEDIA_LNK_FL_ENABLED |  MEDIA_LNK_FL_IMMUTABLE,
 		.image = false,
 		/*
-		 * XAGA: force the non-smem path.  CONFIG_MTK_SCP is enabled (for the
+		 * RUBENS: force the non-smem path.  CONFIG_MTK_SCP is enabled (for the
 		 * CCD remoteproc) but this port has no real SCP/CCD firmware backing
 		 * the ISP meta queues, so .smem_alloc must stay off.  The smem path
 		 * maps through cam->dev (camisp@1a000000) which has no IOMMU and
@@ -7231,7 +7231,7 @@ static int mtk_raw_pipeline_register(unsigned int id, struct device *dev,
 	int ret;
 
 	pipe->id = id;
-#if defined(XAGA_CAM) || defined(PEARL_CAM)
+#if defined(RUBENS_CAM) || defined(PEARL_CAM)
 	pipe->dynamic_exposure_num_max = 1;
 #else
         pipe->dynamic_exposure_num_max = 3;
@@ -7886,7 +7886,7 @@ void mtk_cam_translation_fault_hook(int larb, int port, u64 iova)
 
 	if (!((larb == 0 && port == 2) || (larb == 0 && port == 14)))
 		return;
-	pr_info("[XAGA-TF] hook fired larb=%d port=%d iova=0x%llx\n",
+	pr_info("[RUBENS-TF] hook fired larb=%d port=%d iova=0x%llx\n",
 		larb, port, iova);
 
 	dev = bus_find_device_by_name(&platform_bus_type, NULL,
@@ -7906,8 +7906,8 @@ void mtk_cam_translation_fault_hook(int larb, int port, u64 iova)
 
 		if (yuv_tf_dump < 8) {
 			yuv_tf_dump++;
-			xaga_yuv_probe_regs(raw_dev, buf, sizeof(buf));
-			pr_info("[XAGA-TF] YUVDMA #%d %s\n", yuv_tf_dump, buf);
+			rubens_yuv_probe_regs(raw_dev, buf, sizeof(buf));
+			pr_info("[RUBENS-TF] YUVDMA #%d %s\n", yuv_tf_dump, buf);
 		}
 	}
 
@@ -8164,17 +8164,17 @@ int mtk_cam_translation_fault_callback(int port, dma_addr_t mva, void *data)
 		 * base the engine was given, so a fetch mismatch (engine
 		 * reading 0 instead of this) can be pinned to table content.
 		 */
-		if (xaga_cq_va) {
+		if (rubens_cq_va) {
 			int d;
 
-			for (d = 0; d < 0x80 && d < xaga_cq_size; d += 16)
+			for (d = 0; d < 0x80 && d < rubens_cq_size; d += 16)
 				dev_info(raw_dev->dev,
 					 "CQDRAM %04x: %8x %8x %8x %8x\n",
 					 d,
-					 ((u32 *)xaga_cq_va)[d / 4],
-					 ((u32 *)xaga_cq_va)[d / 4 + 1],
-					 ((u32 *)xaga_cq_va)[d / 4 + 2],
-					 ((u32 *)xaga_cq_va)[d / 4 + 3]);
+					 ((u32 *)rubens_cq_va)[d / 4],
+					 ((u32 *)rubens_cq_va)[d / 4 + 1],
+					 ((u32 *)rubens_cq_va)[d / 4 + 2],
+					 ((u32 *)rubens_cq_va)[d / 4 + 3]);
 		}
 		break;
 	case M4U_PORT_L16_CAM2_RAWI_R2:

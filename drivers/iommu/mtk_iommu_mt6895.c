@@ -254,12 +254,6 @@ struct mtk_iommu_domain {
 
 static const struct iommu_ops mtk_iommu_ops;
 
-/* XAGA: single global fault hook (see the translation-fault handler).
- * Set by drivers that need full register dumps at fault time.
- */
-void (*mtk_iommu_mt6895_fault_hook)(int larb, int port, u64 iova);
-EXPORT_SYMBOL_GPL(mtk_iommu_mt6895_fault_hook);
-
 static bool pd_sta[MM_IOMMU_NUM];
 static spinlock_t tlb_locks[MM_IOMMU_NUM];
 static struct notifier_block mtk_pd_notifiers[MM_IOMMU_NUM];
@@ -397,7 +391,7 @@ static int mtk_iommu_sec_bk_init_by_atf(u32 type, u32 id)
 		return SMC_IOMMU_FAIL;
 	}
 
-	pr_info("XAGA-IOMMU-SEC: bk_init type=%u id=%u cmd=0x%lx ret=0\n",
+	pr_info("MTK-IOMMU-SEC: bk_init type=%u id=%u cmd=0x%lx ret=0\n",
 		type, id, cmd);
 	return SMC_IOMMU_SUCCESS;
 }
@@ -421,7 +415,7 @@ static int mtk_iommu_sec_bk_irq_en_by_atf(u32 type, u32 id, unsigned long en)
 		return SMC_IOMMU_FAIL;
 	}
 
-	pr_info("XAGA-IOMMU-SEC: bk_irq_en type=%u id=%u en=%lu cmd=0x%lx ret=0\n",
+	pr_info("MTK-IOMMU-SEC: bk_irq_en type=%u id=%u en=%lu cmd=0x%lx ret=0\n",
 		type, id, en, cmd);
 	return SMC_IOMMU_SUCCESS;
 }
@@ -1142,12 +1136,8 @@ static void mtk_iommu_tlb_flush_range_sync(unsigned long iova, size_t size,
 				iova, size);
 			if (MTK_IOMMU_HAS_FLAG(data->plat_data, TLB_SYNC_EN))
 				mtk_iommu_tlb_flush_check(data, true);
-			/* XAGA: a timed-out range flush used to be logged and then
-			 * ignored, leaving a stale translation in the TLB - a device
-			 * could keep writing through the unmapped range.  Force the
-			 * full flush on every platform as a fallback.
-			 */
-			mtk_iommu_tlb_flush_all(data);
+			else
+				mtk_iommu_tlb_flush_all(data);
 		}
 		/* Clear the CPE status */
 		writel_relaxed(0, data->base + REG_MMU_CPE_DONE);
@@ -1521,44 +1511,9 @@ static irqreturn_t mtk_iommu_isr(int irq, void *dev_id)
 					write ? IOMMU_FAULT_WRITE : IOMMU_FAULT_READ)) {
 			dev_err_ratelimited(
 				dev,
-				"fault type=0x%x iova=0x%llx pa=0x%llx larb=%d port=%d layer=%d %s raw=0x%x comm=%u sub=%u\n",
+				"fault type=0x%x iova=0x%llx pa=0x%llx larb=%d port=%d layer=%d %s\n",
 				int_state1, fault_iova, fault_pa, fault_larb, fault_port,
-				layer, write ? "write" : "read", regval,
-				(unsigned int)F_MMU_INT_ID_COMM_ID(regval),
-				(unsigned int)F_MMU_INT_ID_SUB_COMM_ID(regval));
-
-			/*
-			 * XAGA: on mt6895 the "larb" printed above is always 0
-			 * because larbid_remap is empty ("not use larbid_remap"),
-			 * so that line cannot name the master.  Decode the raw
-			 * comm/sub/port and dump the LARB's MMU bitmap and the
-			 * per-port bank: this names the faulting master and shows
-			 * whether an enabled port is running with no bank (which is
-			 * what makes it issue a zero IOVA).
-			 */
-			{
-				unsigned int cl = F_MMU_INT_ID_COMM_ID(regval);
-				unsigned int sc = F_MMU_INT_ID_SUB_COMM_ID(regval);
-				unsigned int pt = F_MMU_INT_ID_PORT_ID(regval);
-				struct mtk_smi_larb_iommu *lm;
-
-				if (cl < MTK_LARB_NR_MAX) {
-					lm = &data->larb_imu[cl];
-					pr_info("XAGA-IOMMU-LARB: comm=%u sub=%u port=%u dev=%s mmu=0x%08x port_en=%d bank=%u\n",
-						cl, sc, pt,
-						lm->dev ? dev_name(lm->dev) : "(none)",
-						lm->mmu,
-						!!(lm->mmu & BIT(pt)),
-						(unsigned int)lm->bank[pt]);
-				}
-			}
-
-			/* XAGA: driver-registered fault hook (camera dumps
-			 * its full CQ/DMA state at translation faults).
-			 */
-			if (mtk_iommu_mt6895_fault_hook)
-				mtk_iommu_mt6895_fault_hook(fault_larb,
-						fault_port, fault_iova);
+				layer, write ? "write" : "read");
 		}
 #endif
 	}
@@ -1658,15 +1613,14 @@ static void mtk_iommu_config(struct mtk_iommu_data *data, struct device *dev,
 	int i;
 
 	if (data->plat_data->iommu_type != MM_IOMMU ||
-	    MTK_IOMMU_HAS_FLAG(data->plat_data, SKIP_CFG_PORT)) {
-		pr_info("XAGA-DOWN IOMMU config dev=%s enable=%d SKIP_CFG_PORT=%d type=%d ids[0]=0x%x larb=%d port=%d dom=%d\n",
+	    MTK_IOMMU_HAS_FLAG(data->plat_data, SKIP_CFG_PORT))
+		pr_info("MTK-DOWN IOMMU config dev=%s enable=%d SKIP_CFG_PORT=%d type=%d ids[0]=0x%x larb=%d port=%d dom=%d\n",
 			dev_name(dev), enable,
 			MTK_IOMMU_HAS_FLAG(data->plat_data, SKIP_CFG_PORT),
 			data->plat_data->iommu_type, fwspec->ids[0],
 			MTK_M4U_TO_LARB(fwspec->ids[0]),
 			MTK_M4U_TO_PORT(fwspec->ids[0]), domid);
 		return;
-	}
 
 	for (i = 0; i < fwspec->num_ids; ++i) {
 		larbid = MTK_M4U_TO_LARB(fwspec->ids[i]);
@@ -1677,7 +1631,7 @@ static void mtk_iommu_config(struct mtk_iommu_data *data, struct device *dev,
 		region = data->plat_data->iova_region + domid;
 		larb_mmu->bank[portid] = upper_32_bits(region->iova_base);
 
-		pr_info("XAGA-IOMMU: config %s iommu_dev:%s user_dev:%s larb:%d port:%d dom:%d bank:%d mmu:0x%x->0x%x\n",
+		pr_info("MTK-IOMMU: config %s iommu_dev:%s user_dev:%s larb:%d port:%d dom:%d bank:%d mmu:0x%x->0x%x\n",
 			enable ? "enable" : "disable", dev_name(data->dev), dev_name(dev),
 			larbid, portid, domid, larb_mmu->bank[portid],
 			larb_mmu->mmu,
@@ -1827,7 +1781,7 @@ static int mtk_iommu_attach_device(struct iommu_domain *domain,
 		return domid;
 
 
-	pr_info("XAGA-DOWN IOMMU attach dev=%s iommu_id=%d type=%d tab=%d domid=%d ids[0]=0x%x larb=%d port=%d dma_range=%px\n",
+	pr_info("MTK-DOWN IOMMU attach dev=%s iommu_id=%d type=%d tab=%d domid=%d ids[0]=0x%x larb=%d port=%d dma_range=%px\n",
 		dev_name(dev), data->plat_data->iommu_id, data->plat_data->iommu_type,
 		tab_id, domid, fwspec->ids[0], MTK_M4U_TO_LARB(fwspec->ids[0]),
 		MTK_M4U_TO_PORT(fwspec->ids[0]), dev->dma_range_map);
@@ -1869,7 +1823,7 @@ static int mtk_iommu_attach_device(struct iommu_domain *domain,
 		}
 		writel(dom->cfg.arm_v7s_cfg.ttbr & MMU_PT_ADDR_MASK,
 		       data->base + REG_MMU_PT_BASE_ADDR);
-		pr_info("XAGA-IOMMU: %s, iommu_dev:%s(%d,%d), user_dev:%s, pgtable:0x%lx -- 0x%x -- 0x%x, tab_id:%d\n",
+		pr_info("MTK-IOMMU: %s, iommu_dev:%s(%d,%d), user_dev:%s, pgtable:0x%lx -- 0x%x -- 0x%x, tab_id:%d\n",
 			__func__, dev_name(data->dev), data->plat_data->iommu_type,
 			data->plat_data->iommu_id, dev_name(dev), (unsigned long)dom->cfg.arm_v7s_cfg.ttbr,
 			dom->cfg.arm_v7s_cfg.ttbr, readl_relaxed(data->base + REG_MMU_PT_BASE_ADDR),
@@ -1880,7 +1834,7 @@ static int mtk_iommu_attach_device(struct iommu_domain *domain,
 			mtk_iommu_mau_init(data);
 #endif
 		/*
-		 * XAGA bring-up: keep the MDP IOMMU runtime-resumed after GCE
+		 * RUBENS bring-up: keep the MDP IOMMU runtime-resumed after GCE
 		 * attaches. If it is allowed to runtime-suspend, the MAU
 		 * backup/restore path can corrupt INT_MAIN_CONTROL/STA and GCE
 		 * thread22 loses its fetch path intermittently.
@@ -1911,7 +1865,7 @@ static int mtk_iommu_map(struct iommu_domain *domain, unsigned long iova,
 {
 struct mtk_iommu_domain *dom = to_mtk_domain(domain);
 
-pr_debug("XAGA-DOWN-IOMMU map iova=0x%lx pa=0x%llx size=0x%zx count=0x%zx dom=%p iommu_id=%d\n",
+pr_info("MTK-DOWN-IOMMU map iova=0x%lx pa=0x%llx size=0x%zx count=0x%zx dom=%p iommu_id=%d\n",
 iova, (unsigned long long)paddr, pgsize, pgcount, domain,
 dom->data ? dom->data->plat_data->iommu_id : -1);
 
@@ -1968,28 +1922,29 @@ mtk_iommu_tlb_flush_range_sync(gather->start, length, gather->pgsize,
 }
 
 static int mtk_iommu_sync_map(struct iommu_domain *domain, unsigned long iova,
-			    size_t size)
+      size_t size)
 {
-	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
-	int ret;
+struct mtk_iommu_domain *dom = to_mtk_domain(domain);
+int ret;
 
-	if (iova > iova + size)
-		return -EINVAL;
+if (iova > (iova + size)) {
+pr_err("%s fail, iova range : 0x%lx ~ 0x%lx\n",
+       __func__, iova, iova + size);
+return -EINVAL;
+}
 
-	if (!hypmmu_type2_en)
-		ret = iova_secure_map(dom->data, iova, size, true);
-	else
-		ret = iova_secure_inv(iova, size, dom->tab_id);
-	if (ret) {
-		dev_err_ratelimited(dom->data->dev,
-			"secure map sync failed at %#lx, size %#zx: %d\n",
-			iova, size, ret);
-		/* Let the IOMMU core unwind the unusable mapping. */
-		return ret;
-	}
+if (!hypmmu_type2_en) {
+ret = iova_secure_map(dom->data, iova, size, true);
+if (ret)
+pr_warn("%s failed\n", __func__);
+} else {
+ret = iova_secure_inv(iova, size, dom->tab_id);
+if (ret)
+pr_warn("%s failed\n", __func__);
+}
 
-	mtk_iommu_tlb_flush_range_sync(iova, size, size, dom->data);
-	return 0;
+mtk_iommu_tlb_flush_range_sync(iova, size, size, dom->data);
+return 0;
 }
 
 static phys_addr_t mtk_iommu_iova_to_phys(struct iommu_domain *domain,
@@ -2132,7 +2087,7 @@ static int mtk_iommu_hw_init(const struct mtk_iommu_data *data)
 	u32 regval;
 	int i;
 
-	pr_info("XAGA-IOMMU: hw_init iommu_dev:%s type:%d id:%d base:0x%px\n",
+	pr_info("MTK-IOMMU: hw_init iommu_dev:%s type:%d id:%d base:0x%px\n",
 		dev_name(data->dev), data->plat_data->iommu_type,
 		data->plat_data->iommu_id, data->base);
 
@@ -2584,7 +2539,7 @@ static int mtk_iommu_mau_reg_restore(struct mtk_iommu_data *data)
 	int slave, mau, ret;
 
 	if (!reg->mau) {
-		pr_notice("%s, iommu:(%d,%d) no memory for restore\n",
+		pr_notice("%s, %d, iommu:(%d,%d) no memory for restore\n",
 			  __func__, type, id);
 		return -1;
 	}
@@ -2869,7 +2824,7 @@ out:
 					    compare_of, larbnode);
 	}
 
-	/* Get smi-common dev from the first larb. The reduced xaga DT keeps
+	/* Get smi-common dev from the first larb. The reduced rubens DT keeps
 	 * the first display LARB connected to the top-level disp/mdp common,
 	 * while downstream's larger LARB list relies on sub-common chasing.
 	 */
@@ -3278,7 +3233,7 @@ void mtk_iommu_dbg_hang_detect(enum mtk_iommu_type type, int id)
 			hw_list = &apu_iommu_list;
 			break;
 		default:
-			pr_err("%s failed, type is invalid, %u\n", __func__, type);
+			pr_err("%s failed, type is invalid, %d\n", type);
 			return;
 		}
 	} else {
@@ -3530,7 +3485,7 @@ static const struct mtk_iommu_plat_data mt6895_data_disp = {
 	.m4u_plat	= M4U_MT6895,
 	.flags          = HAS_SUB_COMM | OUT_ORDER_WR_EN | GET_DOM_ID_LEGACY |
 			  NOT_STD_AXI_MODE | TLB_SYNC_EN | IOMMU_SEC_BK_EN |
-			  IOVA_34_EN | IOMMU_MAU_EN |
+			  SKIP_CFG_PORT | IOVA_34_EN | IOMMU_MAU_EN |
 			  HAS_SMI_SUB_COMM | SAME_SUBSYS | HAS_BCLK,
 	.hw_list        = &mm_iommu_list,
 	.inv_sel_reg    = REG_MMU_INV_SEL_GEN2,
@@ -3548,7 +3503,7 @@ static const struct mtk_iommu_plat_data mt6895_data_mdp = {
 	.m4u_plat	= M4U_MT6895,
 	.flags          = HAS_SUB_COMM | OUT_ORDER_WR_EN | GET_DOM_ID_LEGACY |
 			  NOT_STD_AXI_MODE | TLB_SYNC_EN | IOMMU_SEC_BK_EN |
-			  IOVA_34_EN | IOMMU_MAU_EN |
+			  SKIP_CFG_PORT | IOVA_34_EN | IOMMU_MAU_EN |
 			  HAS_SMI_SUB_COMM | SAME_SUBSYS | HAS_BCLK,
 	.hw_list        = &mm_iommu_list,
 	.inv_sel_reg    = REG_MMU_INV_SEL_GEN2,

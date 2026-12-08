@@ -12,9 +12,9 @@ subdir-ccflags-y += -I$(srctree)/drivers/media/platform/mtk-isp \
 	     -I$(srctree)/drivers/misc/mediatek/iommu/ \
 	     -I$(src)
 
-# MT6895 (xaga) port: no TEE (geniezone/MTEE) support on mainline
-# mainline port: xaga always
-subdir-ccflags-y += -DXAGA_CAM
+# MT6895 (rubens) port: no TEE (geniezone/MTEE) support on mainline
+# mainline port: rubens always
+subdir-ccflags-y += -DRUBENS_CAM
 # IOMMU translation-fault dumps (downstream default): CQI_R2 faults are
 # EXPECTED during the first CQ fetch; the callback dumps full CQ/DMA state.
 subdir-ccflags-y += -DCAMSYS_TF_DUMP_71_1

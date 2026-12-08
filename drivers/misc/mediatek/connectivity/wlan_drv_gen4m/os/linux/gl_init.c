@@ -1952,7 +1952,7 @@ static int wlanSetMacAddress(struct net_device *ndev, void *addr)
 	prAisBssInfo = aisGetAisBssInfo(prAdapter, wlanGetBssIdx(ndev));
 
 	COPY_MAC_ADDR(prAisBssInfo->aucOwnMacAddr, sa->sa_data);
-	eth_hw_addr_set(ndev, sa->sa_data);
+	COPY_MAC_ADDR((void *)ndev->dev_addr, sa->sa_data);
 	DBGLOG(INIT, INFO,
 	       "[wlan%d] Set connect random macaddr to " MACSTR ".\n",
 	       prAisBssInfo->ucBssIndex, MAC2STR(prAisBssInfo->aucOwnMacAddr));
@@ -2465,7 +2465,7 @@ enum ENUM_NVRAM_STATE wlanNvramGetState(void)
 	return g_NvramFsm;
 }
 
-#define XAGA_WIFI_NVRAM_FW "mediatek/mt6895/WIFI"
+#define MTK_WIFI_NVRAM_FW "mediatek/mt6895/WIFI"
 
 static int wlanLoadNvramFirmware(struct device *dev)
 {
@@ -2475,16 +2475,16 @@ static int wlanLoadNvramFirmware(struct device *dev)
 	if (g_NvramFsm == NVRAM_STATE_READY)
 		return 0;
 
-	ret = request_firmware(&fw, XAGA_WIFI_NVRAM_FW, dev);
+	ret = request_firmware(&fw, MTK_WIFI_NVRAM_FW, dev);
 	if (ret) {
 		/* Quiet on the defer/retry path; the caller logs progress. */
-		pr_debug("XAGA-NVRAM: request '%s' failed: %d\n",
-			 XAGA_WIFI_NVRAM_FW, ret);
+		pr_debug("MTK-NVRAM: request '%s' failed: %d\n",
+			 MTK_WIFI_NVRAM_FW, ret);
 		return ret;
 	}
 
 	if (fw->size > sizeof(g_aucNvram)) {
-		pr_err("XAGA-NVRAM: blob too large: %zu > %zu\n", fw->size,
+		pr_err("MTK-NVRAM: blob too large: %zu > %zu\n", fw->size,
 		       sizeof(g_aucNvram));
 		release_firmware(fw);
 		return -EFBIG;
@@ -2494,8 +2494,8 @@ static int wlanLoadNvramFirmware(struct device *dev)
 	kalMemZero(g_aucNvram_OnlyPreCal, sizeof(g_aucNvram_OnlyPreCal));
 	kalMemCopy(g_aucNvram, fw->data, fw->size);
 	g_NvramFsm = NVRAM_STATE_READY;
-	pr_info("XAGA-NVRAM: loaded '%s', size=%zu, state=READY\n",
-		XAGA_WIFI_NVRAM_FW, fw->size);
+	pr_info("MTK-NVRAM: loaded '%s', size=%zu, state=READY\n",
+		MTK_WIFI_NVRAM_FW, fw->size);
 	release_firmware(fw);
 	return 0;
 }
@@ -2514,45 +2514,16 @@ static int wlanLoadNvramFirmware(struct device *dev)
  * pre_cal.h.  Declare just what we need to ask the WMT thread to probe the
  * AXI device once the NVRAM is available.
  */
-enum xaga_wlan_opid {
-	XAGA_WLAN_OPID_FUNC_ON = 0,
-	XAGA_WLAN_OPID_FUNC_OFF = 1,
+enum mtk_wlan_opid {
+	MTK_WLAN_OPID_FUNC_ON = 0,
+	MTK_WLAN_OPID_FUNC_OFF = 1,
 };
-extern int mtk_wcn_wlan_func_ctrl(enum xaga_wlan_opid opId);
+extern int mtk_wcn_wlan_func_ctrl(enum mtk_wlan_opid opId);
 
 static struct delayed_work wlan_nvram_defer_work;
 static struct device *wlan_nvram_dev;
-#define XAGA_NVRAM_RETRY_MS 250
-#define XAGA_NVRAM_MAX_RETRIES 480 /* ~120s */
-#define XAGA_PWRON_RETRY_MS 3000
-#define XAGA_PWRON_MAX_RETRIES 3
-
-/*
- * Chip power-on can fail on marginal boots (the VCN33 input rails sag when
- * the battery is low).  wlanProbe then bails out at glBusInit before any
- * netdev exists and its DBGLOG error output is compiled out, so a single
- * failure would otherwise leave WiFi dead for the whole boot.  Retry via
- * the deferred work instead.
- */
-static void wlan_power_on_or_retry(void)
-{
-	static int retries;
-	int ret;
-
-	ret = mtk_wcn_wlan_func_ctrl(XAGA_WLAN_OPID_FUNC_ON);
-	if (ret) /* MTK_WCN_BOOL_TRUE; 0 means failure */
-		return;
-
-	if (retries++ < XAGA_PWRON_MAX_RETRIES) {
-		pr_err("XAGA-NVRAM: WiFi power-on failed, retry %d/%d\n",
-		       retries, XAGA_PWRON_MAX_RETRIES);
-		schedule_delayed_work(&wlan_nvram_defer_work,
-				      msecs_to_jiffies(XAGA_PWRON_RETRY_MS));
-	} else {
-		pr_err("XAGA-NVRAM: WiFi power-on failed, giving up after %d retries\n",
-		       retries);
-	}
-}
+#define MTK_NVRAM_RETRY_MS 250
+#define MTK_NVRAM_MAX_RETRIES 480 /* ~120s */
 
 static void wlan_nvram_deferred_poweron(struct work_struct *work)
 {
@@ -2560,35 +2531,35 @@ static void wlan_nvram_deferred_poweron(struct work_struct *work)
 	int ret;
 
 	if (wlanNvramGetState() == NVRAM_STATE_READY) {
-		pr_info("XAGA-NVRAM: already ready, powering on WiFi\n");
-		wlan_power_on_or_retry();
+		pr_info("MTK-NVRAM: already ready, powering on WiFi\n");
+		mtk_wcn_wlan_func_ctrl(MTK_WLAN_OPID_FUNC_ON);
 		return;
 	}
 
 	ret = wlanLoadNvramFirmware(wlan_nvram_dev);
 	if (ret) {
-		if (retries++ < XAGA_NVRAM_MAX_RETRIES) {
+		if (retries++ < MTK_NVRAM_MAX_RETRIES) {
 			pr_info_ratelimited(
-				"XAGA-NVRAM: not available yet (%d), retrying\n",
+				"MTK-NVRAM: not available yet (%d), retrying\n",
 				ret);
 			schedule_delayed_work(&wlan_nvram_defer_work,
-					       msecs_to_jiffies(XAGA_NVRAM_RETRY_MS));
+					       msecs_to_jiffies(MTK_NVRAM_RETRY_MS));
 		} else {
-			pr_err("XAGA-NVRAM: giving up after %d retries\n",
+			pr_err("MTK-NVRAM: giving up after %d retries\n",
 			       retries);
 		}
 		return;
 	}
 
-	pr_info("XAGA-NVRAM: loaded after deferral, powering on WiFi\n");
-	wlan_power_on_or_retry();
+	pr_info("MTK-NVRAM: loaded after deferral, powering on WiFi\n");
+	mtk_wcn_wlan_func_ctrl(MTK_WLAN_OPID_FUNC_ON);
 }
 
 static void wlan_schedule_deferred_poweron(struct device *dev)
 {
 	wlan_nvram_dev = dev;
 	schedule_delayed_work(&wlan_nvram_defer_work,
-			      msecs_to_jiffies(XAGA_NVRAM_RETRY_MS));
+			      msecs_to_jiffies(MTK_NVRAM_RETRY_MS));
 }
 #if CFG_WLAN_ASSISTANT_NVRAM
 static void wlanNvramUpdateOnTestMode(void)
@@ -5403,7 +5374,7 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
 #endif
 		/* Cannot get IO address from interface */
 		if (bRet == FALSE) {
-			pr_err("wlanProbe: glBusInit() fail\n");
+			DBGLOG(INIT, ERROR, "wlanProbe: glBusInit() fail\n");
 			i4Status = -EIO;
 			eFailReason = BUS_INIT_FAIL;
 			break;
@@ -5413,7 +5384,8 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
 		 */
 		prWdev = wlanNetCreate(pvData, pvDriverData);
 		if (prWdev == NULL) {
-			pr_err("wlanProbe: No memory for dev and its private\n");
+			DBGLOG(INIT, ERROR,
+			       "wlanProbe: No memory for dev and its private\n");
 			i4Status = -ENOMEM;
 			eFailReason = NET_CREATE_FAIL;
 			break;
@@ -5428,7 +5400,7 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
 		i4Status = glBusSetIrq(prWdev->netdev, NULL, prGlueInfo);
 
 		if (i4Status != WLAN_STATUS_SUCCESS) {
-			pr_err("wlanProbe: Set IRQ error\n");
+			DBGLOG(INIT, ERROR, "wlanProbe: Set IRQ error\n");
 			eFailReason = BUS_SET_IRQ_FAIL;
 			break;
 		}
@@ -5442,18 +5414,10 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
 				      &prChipInfo);
 
 		if (wlanAdapterStart(prAdapter, prRegInfo, FALSE) !=
-		    WLAN_STATUS_SUCCESS) {
+		    WLAN_STATUS_SUCCESS)
 			i4Status = -EIO;
-			/*
-			 * Do not touch the adapter after a failed start: its
-			 * own error path releases the internal buffers, and
-			 * an SER L0 triggered by the failure can tear the
-			 * whole driver down asynchronously while we unwind
-			 * (observed oops in kalGROTimerInit).
-			 */
-		} else {
-			wlanOnPostAdapterStart(prAdapter, prGlueInfo);
-		}
+
+		wlanOnPostAdapterStart(prAdapter, prGlueInfo);
 
 		/* kfree(prRegInfo); */
 
@@ -5480,7 +5444,8 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
 		i4DevIdx = wlanNetRegister(prWdev);
 		if (i4DevIdx < 0) {
 			i4Status = -ENXIO;
-			pr_err("wlanProbe: Cannot register the net_device context to the kernel\n");
+			DBGLOG(INIT, ERROR,
+			       "wlanProbe: Cannot register the net_device context to the kernel\n");
 			eFailReason = NET_REGISTER_FAIL;
 			break;
 		}
@@ -5589,7 +5554,8 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
 		mddpNotifyWifiOnEnd();
 #endif
 	} else {
-		pr_err("wlanProbe: probe failed, reason:%d\n", eFailReason);
+		DBGLOG(INIT, ERROR, "wlanProbe: probe failed, reason:%d\n",
+		       eFailReason);
 		switch (eFailReason) {
 		case FAIL_BY_RESET:
 			/* fallthrough */
@@ -6022,8 +5988,8 @@ static int initWlan(void)
 	 */
 	ret = wlanLoadNvramFirmware(prGlueInfo->prDev);
 	if (ret)
-		pr_warn("XAGA-NVRAM: '%s' not available yet (%d), deferring\n",
-			XAGA_WIFI_NVRAM_FW, ret);
+		pr_warn("MTK-NVRAM: '%s' not available yet (%d), deferring\n",
+			MTK_WIFI_NVRAM_FW, ret);
 
 	gPrDev = NULL;
 
@@ -6069,18 +6035,15 @@ static int initWlan(void)
 
 	g_u4WlanInitFlag = 1;
 
-	/* Initialize unconditionally: the power-on retry path reschedules
-	 * this work even when the blob was already available at probe time.
-	 */
-	INIT_DELAYED_WORK(&wlan_nvram_defer_work, wlan_nvram_deferred_poweron);
-
 	if (wlanNvramGetState() == NVRAM_STATE_READY) {
 		/* Blob was available at probe time: power on immediately. */
-		pr_info("XAGA-NVRAM: ready, powering on WiFi\n");
-		wlan_power_on_or_retry();
+		pr_info("MTK-NVRAM: ready, powering on WiFi\n");
+		mtk_wcn_wlan_func_ctrl(MTK_WLAN_OPID_FUNC_ON);
 	} else {
 		/* Defer until initramfs /init copies the blob from nvdata. */
-		pr_info("XAGA-NVRAM: deferring WiFi power-on until blob appears\n");
+		pr_info("MTK-NVRAM: deferring WiFi power-on until blob appears\n");
+		INIT_DELAYED_WORK(&wlan_nvram_defer_work,
+				  wlan_nvram_deferred_poweron);
 		wlan_schedule_deferred_poweron(prGlueInfo->prDev);
 	}
 
