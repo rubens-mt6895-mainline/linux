@@ -14,6 +14,7 @@
 #include <linux/export.h>
 #include <linux/atomic.h>
 #include <linux/dma-fence.h>
+#include <linux/printk.h>
 #include <linux/sched/signal.h>
 #include <linux/seq_file.h>
 
@@ -534,7 +535,7 @@ dma_fence_wait_timeout(struct dma_fence *fence, bool intr, signed long timeout)
 
 	__dma_fence_might_wait();
 
-	dma_fence_enable_sw_signaling(fence);
+	dma_fence_enable_signaling(fence);
 
 	rcu_read_lock();
 	ops = rcu_dereference(fence->ops);
@@ -656,14 +657,14 @@ static bool __dma_fence_enable_signaling(struct dma_fence *fence)
 }
 
 /**
- * dma_fence_enable_sw_signaling - enable signaling on fence
+ * dma_fence_enable_signaling - enable signaling on fence
  * @fence: the fence to enable
  *
  * This will request for sw signaling to be enabled, to make the fence
  * complete as soon as possible. This calls &dma_fence_ops.enable_signaling
  * internally.
  */
-void dma_fence_enable_sw_signaling(struct dma_fence *fence)
+void dma_fence_enable_signaling(struct dma_fence *fence)
 {
 	unsigned long flags;
 
@@ -671,7 +672,7 @@ void dma_fence_enable_sw_signaling(struct dma_fence *fence)
 	__dma_fence_enable_signaling(fence);
 	dma_fence_unlock_irqrestore(fence, flags);
 }
-EXPORT_SYMBOL(dma_fence_enable_sw_signaling);
+EXPORT_SYMBOL(dma_fence_enable_signaling);
 
 /**
  * dma_fence_add_callback - add a callback to be called when the fence
@@ -1102,9 +1103,12 @@ __dma_fence_init(struct dma_fence *fence, const struct dma_fence_ops *ops,
  * context and seqno are used for easy comparison between fences, allowing
  * to check which fence is later by simply using dma_fence_later().
  *
- * It is strongly discouraged to provide an external lock because this couples
- * lock and fence life time. This is only allowed for legacy use cases when
- * multiple fences need to be prevented from signaling out of order.
+ * External locks are a relic of legacy use cases that needed a shared lock
+ * to serialize signaling when no out-of-order signaling was possible through
+ * &dma_fence_ops.signaled. Drivers have abandoned this concept since the
+ * introduction of the callback, but the external lock is still around. New
+ * users MUST NOT use external locks, as they force the issuer to outlive all
+ * fences that reference the lock.
  */
 void
 dma_fence_init(struct dma_fence *fence, const struct dma_fence_ops *ops,
@@ -1129,9 +1133,8 @@ EXPORT_SYMBOL(dma_fence_init);
  * Context and seqno are used for easy comparison between fences, allowing
  * to check which fence is later by simply using dma_fence_later().
  *
- * It is strongly discouraged to provide an external lock because this couples
- * lock and fence life time. This is only allowed for legacy use cases when
- * multiple fences need to be prevented from signaling out of order.
+ * New users MUST NOT use external locks. Check the documentation in
+ * dma_fence_init() to understand the motives behind the legacy use cases.
  */
 void
 dma_fence_init64(struct dma_fence *fence, const struct dma_fence_ops *ops,
@@ -1162,14 +1165,58 @@ EXPORT_SYMBOL(dma_fence_init64);
  * The pointer MUST be both queried and USED ONLY WITHIN a SINGLE block guarded
  * by the &rcu_read_lock and &rcu_read_unlock pair.
  */
+/*
+ * XAGA: a driver returning a name string that does not outlive the fence breaks
+ * the RCU rule described above.  Userspace (SurfaceFlinger, through
+ * SYNC_IOC_FILE_INFO) then dereferences a dangling pointer inside vsnprintf()
+ * and the kernel dies with "Unable to handle kernel paging request" in
+ * string().  Catch obviously bogus (non-kernel) pointers, report the offending
+ * fence once per ops table, and degrade to a constant name.
+ */
+#define XAGA_KERNEL_ADDR_MIN	0xffff000000000000UL
+
+static const char __rcu *xaga_fence_sanitize_name(struct dma_fence *fence,
+						  const struct dma_fence_ops *ops,
+						  const char __rcu *name,
+						  const char *what)
+{
+	static const struct dma_fence_ops *seen[8];
+	static int nseen;
+	int i;
+
+	if ((unsigned long)name >= XAGA_KERNEL_ADDR_MIN)
+		return name;
+
+	for (i = 0; i < nseen; i++) {
+		if (seen[i] == ops)
+			return (const char __rcu *)"bad-name";
+	}
+
+	if (nseen < 8)
+		seen[nseen++] = ops;
+
+	pr_err("dma_fence: bogus %s %px on fence %px ops %pS ctx %llu seqno %llu refs %u flags %#lx\n",
+	       what, name, fence, ops, fence->context, fence->seqno,
+	       kref_read(&fence->refcount), fence->flags);
+	dump_stack();
+
+	return (const char __rcu *)"bad-name";
+}
+
 const char __rcu *dma_fence_driver_name(struct dma_fence *fence)
 {
 	const struct dma_fence_ops *ops;
 
 	/* RCU protection is required for safe access to returned string */
 	ops = rcu_dereference(fence->ops);
-	if (ops)
-		return (const char __rcu *)ops->get_driver_name(fence);
+	/*
+	 * Make load ordering irrelevant by checking both signaled state and ops
+	 * pointer and ops pointer is only set to NULL on newer implementations.
+	 */
+	if (!dma_fence_test_signaled_flag(fence) && ops)
+		return xaga_fence_sanitize_name(fence, ops,
+				(const char __rcu *)ops->get_driver_name(fence),
+				"driver name");
 	else
 		return (const char __rcu *)"detached-driver";
 }
@@ -1201,8 +1248,14 @@ const char __rcu *dma_fence_timeline_name(struct dma_fence *fence)
 
 	/* RCU protection is required for safe access to returned string */
 	ops = rcu_dereference(fence->ops);
-	if (ops)
-		return (const char __rcu *)ops->get_timeline_name(fence);
+	/*
+	 * Make load ordering irrelevant by checking both signaled state and ops
+	 * pointer and ops pointer is only set to NULL on newer implementations.
+	 */
+	if (!dma_fence_test_signaled_flag(fence) && ops)
+		return xaga_fence_sanitize_name(fence, ops,
+				(const char __rcu *)ops->get_timeline_name(fence),
+				"timeline name");
 	else
 		return (const char __rcu *)"signaled-timeline";
 }

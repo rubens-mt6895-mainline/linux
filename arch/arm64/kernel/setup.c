@@ -10,6 +10,7 @@
 #include <linux/export.h>
 #include <linux/kernel.h>
 #include <linux/stddef.h>
+#include <linux/string.h>
 #include <linux/ioport.h>
 #include <linux/delay.h>
 #include <linux/initrd.h>
@@ -304,6 +305,21 @@ static int __init xaga_i2c_power_on(void)
 		}
 	}
 
+	/* i2c9 gate: imp_iic_wrap_s @0x11d07000, CLK_IMPS_AP_CLOCK_I2C9 = bit 6 */
+	{
+		void __iomem *imps = ioremap(0x11d07000, 0x1000);
+		if (imps) {
+			pr_info("XAGA-I2C: i2c9 imps CG STA=%#x\n",
+				readl(imps + 0xE00));
+			writel(BIT(6), imps + 0xE04);	/* CLR -> ENABLE i2c9 */
+			pr_info("XAGA-I2C: i2c9 imps CG STA after=%#x (want bit6=0)\n",
+				readl(imps + 0xE00));
+			iounmap(imps);
+		} else {
+			pr_err("XAGA-I2C: i2c9 imps ioremap failed\n");
+		}
+	}
+
 	/* i2c1 gate: imp_iic_wrap_s @0x11d07000, CLK_IMPS_AP_CLOCK_I2C1 = bit 0 */
 	{
 		void __iomem *imps = ioremap(0x11d07000, 0x1000);
@@ -390,6 +406,16 @@ static int __init xaga_i2c_power_on(void)
 		writel((v & ~0xfUL) | 1UL, gpio + 0x340);		/* GPIO32=SDA6 */
 		pr_info("XAGA-I2C: gpio31/32 mode reg=%#x/%#x\n",
 			readl(gpio + 0x330), readl(gpio + 0x340));
+		/*
+		 * i2c9: GPIO131=SCL9, GPIO132=SDA9, mode 1.
+		 *   pins 128-135 -> s_addr 0x400; bits=(pin-128)*4
+		 *   pin131: bits 12..15, pin132: bits 16..19
+		 */
+		v = readl(gpio + 0x400);
+		writel((v & ~0xf000) | (1 << 12), gpio + 0x400);	/* GPIO131=SCL9 */
+		v = readl(gpio + 0x400);
+		writel((v & ~0xf0000) | (1 << 16), gpio + 0x400);	/* GPIO132=SDA9 */
+		pr_info("XAGA-I2C: gpio131/132 mode reg=%#x\n", readl(gpio + 0x400));
 		iounmap(gpio);
 	} else {
 		pr_err("XAGA-I2C: gpio ioremap failed\n");
@@ -410,6 +436,29 @@ static int __init xaga_i2c_power_on(void)
 			writel(v & ~(BIT(2) | BIT(7)), br + 0x80);	/* PD off */
 			pr_info("XAGA-I2C: i2c7 pins IES=%#x PU=%#x PD=%#x\n",
 				readl(br + 0x70), readl(br + 0x90), readl(br + 0x80));
+			iounmap(br);
+		}
+	}
+
+	/*
+	 * i2c9 pins (GPIO131/132) also live in iocfg_br (i_base 6 =
+	 * 0x11d40000): IES +0x70 bits 4,9; SMT +0xd0 bits 4,9;
+	 * PU +0x90 bits 4,9; PD +0x80 bits 4,9.
+	 */
+	{
+		void __iomem *br = ioremap(0x11d40000, 0x1000);
+		if (br) {
+			v = readl(br + 0x70);
+			writel(v | BIT(4) | BIT(9), br + 0x70);		/* IES */
+			v = readl(br + 0xd0);
+			writel(v | BIT(4) | BIT(9), br + 0xd0);		/* SMT */
+			v = readl(br + 0x90);
+			writel(v | BIT(4) | BIT(9), br + 0x90);		/* PU */
+			v = readl(br + 0x80);
+			writel(v & ~(BIT(4) | BIT(9)), br + 0x80);	/* PD off */
+			pr_info("XAGA-I2C: i2c9 pins IES=%#x SMT=%#x PU=%#x PD=%#x\n",
+				readl(br + 0x70), readl(br + 0xd0),
+				readl(br + 0x90), readl(br + 0x80));
 			iounmap(br);
 		}
 	}
@@ -840,9 +889,8 @@ u64 cpu_logical_map(unsigned int cpu)
 
 /*
  * The board DTB embedded at link time: rubens with CONFIG_XIAOMI_RUBENS, the
- * legacy xaga tree otherwise. The binary blob symbols are produced by the
- * objcopy rule in arch/arm64/kernel/Makefile and are named after the
- * objtree-relative DTB path.
+ * legacy xaga tree otherwise. The assembly wrapper keeps the selected DTB
+ * in permanent read-only storage.
  */
 #if IS_ENABLED(CONFIG_XIAOMI_RUBENS)
 extern char _binary_arch_arm64_boot_dts_mediatek_mt6895_xiaomi_rubens_dtb_start[];
@@ -859,6 +907,254 @@ extern char _binary_arch_arm64_boot_dts_mediatek_mt6895_xiaomi_xaga_dtb_end[];
 #define BOARD_DTB_START		_binary_arch_arm64_boot_dts_mediatek_mt6895_xiaomi_xaga_dtb_start
 #define BOARD_DTB_END		_binary_arch_arm64_boot_dts_mediatek_mt6895_xiaomi_xaga_dtb_end
 #endif
+
+/*
+ * XAGA: LK populates /chosen/atag,devinfo (the efuse shadow table the MTK
+ * devinfo NVMEM provider uses to calibrate the LVTS thermal sensors), but
+ * setup_arch() swaps LK's runtime FDT for our embedded mt6895-xiaomi-xaga.dtb.
+ * Save a copy of the property here and let the nvmem provider fall back to it,
+ * so the calibration survives the swap without patching the FDT or allocating
+ * memory before the linear map exists.
+ */
+#define XAGA_DEVINFO_MAX_WORDS	400
+u32 xaga_devinfo_blob[1 + XAGA_DEVINFO_MAX_WORDS];	/* size + data */
+u32 xaga_devinfo_words;
+
+static void __init xaga_capture_lk_devinfo(void *lk_fdt)
+{
+	const u32 *tag;
+	int chosen, len = 0;
+	u32 words;
+
+	chosen = fdt_path_offset(lk_fdt, "/chosen");
+	if (chosen < 0)
+		return;
+
+	tag = fdt_getprop(lk_fdt, chosen, "atag,devinfo", &len);
+	if (!tag || len < (int)sizeof(u32))
+		return;
+
+	words = tag[0];
+	if (!words || words > XAGA_DEVINFO_MAX_WORDS ||
+	    len < (int)((1 + words) * sizeof(u32))) {
+		pr_warn("XAGA-DTB: bad LK atag,devinfo size %u (len %d)\n",
+			words, len);
+		return;
+	}
+
+	memcpy(&xaga_devinfo_blob[1], &tag[1], words * sizeof(u32));
+	xaga_devinfo_blob[0] = words;
+	xaga_devinfo_words = words;
+	pr_info("XAGA-DTB: captured LK /chosen/atag,devinfo (%u words)\n",
+		words);
+}
+
+#define XAGA_HWID_SKU_LEN	32
+static char xaga_hwid_sku[XAGA_HWID_SKU_LEN] __initdata;
+static char xaga_hwid_country[8] __initdata;
+
+static void __init xaga_copy_hwid_field(const char *cmdline,
+					const char *key, char *dst,
+					size_t dst_len)
+{
+	const char *p;
+	size_t len;
+
+	p = strstr(cmdline, key);
+	if (!p)
+		return;
+
+	p += strlen(key);
+	len = strcspn(p, " \t\n");
+	if (len >= dst_len)
+		len = dst_len - 1;
+
+	memcpy(dst, p, len);
+	dst[len] = '\0';
+}
+
+static void __init xaga_parse_hwid(const char *cmdline)
+{
+	xaga_copy_hwid_field(cmdline, "hwid.sku=", xaga_hwid_sku,
+			     sizeof(xaga_hwid_sku));
+	xaga_copy_hwid_field(cmdline, "hwid.country=", xaga_hwid_country,
+			     sizeof(xaga_hwid_country));
+	pr_info("XAGA-HWID: sku=%s country=%s\n", xaga_hwid_sku,
+		xaga_hwid_country);
+}
+
+static const char * __init xaga_model_name(void)
+{
+	if (!strcmp(xaga_hwid_sku, "xaga")) {
+		if (!strcmp(xaga_hwid_country, "CN"))
+			return "Redmi Note 11T Pro";
+
+		return "POCO X4 GT";
+	}
+
+	if (!strcmp(xaga_hwid_sku, "xagapro"))
+		return "Redmi Note 11T Pro+";
+
+	if (!strcmp(xaga_hwid_sku, "xagain"))
+		return "Redmi K50i";
+
+	return "Xiaomi Redmi Note 11T Pro (+) / POCO X4 GT / Redmi K50i";
+}
+
+/*
+ * The xaga and xagapro charge pumps sit at different addresses and use
+ * different parts, but the shared board DTB has to describe both.  The
+ * losing pair would still run its pinctrl and probe (and log a pinmux
+ * error) before failing the part-id read, so disable the nodes that do
+ * not belong to the detected variant.
+ */
+static void __init xaga_disable_wrong_pumps(void *fdt)
+{
+	static const char * const sc8551[] = {
+		"southchip,sc8551-master", "southchip,sc8551-slave",
+	};
+	static const char * const sc8561[] = {
+		"southchip,sc8561-master", "southchip,sc8561-slave",
+	};
+	const char * const *disable;
+	bool pro = !strcmp(xaga_hwid_sku, "xagapro");
+	int i;
+
+	disable = pro ? sc8551 : sc8561;
+
+	for (i = 0; i < 2; i++) {
+		int off = -1;
+
+		while ((off = fdt_node_offset_by_compatible(fdt, off,
+							    disable[i])) >= 0) {
+			fdt_setprop_string(fdt, off, "status", "disabled");
+			pr_info("XAGA-DTB: disabled %s node for sku=%s\n",
+				disable[i], xaga_hwid_sku);
+		}
+	}
+}
+
+static void __init xaga_override_model(void)
+{
+	const void *old_fdt = initial_boot_params;
+	const char *model = xaga_model_name();
+	int old_size = fdt_totalsize(old_fdt);
+	int new_size = old_size + 4096;
+	void *new_fdt;
+	int chosen_off;
+	int err;
+
+	new_fdt = memblock_alloc(new_size, 8);
+	if (!new_fdt) {
+		pr_err("XAGA-DTB: failed to allocate dynamic FDT\n");
+		return;
+	}
+
+	err = fdt_open_into(old_fdt, new_fdt, new_size);
+	if (err) {
+		pr_err("XAGA-DTB: fdt_open_into failed: %d\n", err);
+		return;
+	}
+
+	err = fdt_setprop_string(new_fdt, 0, "model", model);
+	if (err) {
+		pr_err("XAGA-DTB: fdt_setprop_string(model) failed: %d\n", err);
+		return;
+	}
+
+	/*
+	 * Publish the LK hwid fields so drivers can tell the variants apart:
+	 * the board DTB is shared and LK's cmdline is gone by probe time.
+	 */
+	err = fdt_setprop_string(new_fdt, 0, "xiaomi,hwid-sku",
+				 xaga_hwid_sku);
+	if (err)
+		pr_err("XAGA-DTB: fdt_setprop_string(hwid-sku) failed: %d\n",
+		       err);
+
+	err = fdt_setprop_string(new_fdt, 0, "xiaomi,hwid-country",
+				 xaga_hwid_country);
+	if (err)
+		pr_err("XAGA-DTB: fdt_setprop_string(hwid-country) failed: %d\n",
+		       err);
+
+	/*
+	 * LK's /chosen/atag,devinfo is the efuse shadow table. xaga_capture_lk_devinfo()
+	 * saved it because swapping in the embedded DTB drops it and mtk-devinfo
+	 * falls back to the saved copy. Userspace reads the property straight out
+	 * of /proc/device-tree though -- the camera HAL's
+	 * libcam.halsensor.hwintegration does open("/proc/device-tree/chosen/atag,devinfo")
+	 * and parses a HW-version field out of it -- so publish the captured blob
+	 * back into /chosen, otherwise that open() fails with ENOENT.
+	 */
+	chosen_off = fdt_path_offset(new_fdt, "/chosen");
+	if (chosen_off < 0)
+		chosen_off = fdt_add_subnode(new_fdt, 0, "chosen");
+	if (chosen_off < 0) {
+		pr_err("XAGA-DTB: no /chosen for atag,devinfo: %d\n",
+		       chosen_off);
+	} else if (xaga_devinfo_words) {
+		err = fdt_setprop(new_fdt, chosen_off, "atag,devinfo",
+				  xaga_devinfo_blob,
+				  (1 + xaga_devinfo_words) * sizeof(u32));
+		if (err)
+			pr_err("XAGA-DTB: fdt_setprop(atag,devinfo) failed: %d\n",
+			       err);
+		else
+			pr_info("XAGA-DTB: published /chosen/atag,devinfo (%u words)\n",
+				xaga_devinfo_words);
+	}
+
+	xaga_disable_wrong_pumps(new_fdt);
+
+	initial_boot_params = new_fdt;
+	initial_boot_params_pa = __pa(new_fdt);
+	pr_info("XAGA-DTB: dynamic model: %s (sku=%s country=%s)\n",
+		model, xaga_hwid_sku, xaga_hwid_country);
+}
+
+/*
+ * LK configures ramoops entirely from its command line, pointing it at the
+ * 0x48090000 window that stock preserves across a hard reset.  We re-read
+ * our embedded FDT's bootargs below, which would drop those options, so
+ * save them first and splice them back into boot_command_line.
+ */
+#define XAGA_RAMOOPS_PREFIX	"ramoops."
+static char xaga_lk_ramoops[COMMAND_LINE_SIZE] __initdata;
+
+static void __init xaga_capture_lk_ramoops(const char *cmdline)
+{
+	size_t plen = strlen(XAGA_RAMOOPS_PREFIX);
+	const char *p = cmdline;
+	size_t len = 0;
+
+	while (*p) {
+		const char *start;
+		size_t n;
+
+		while (*p == ' ' || *p == '\t')
+			p++;
+		if (!*p)
+			break;
+		start = p;
+		while (*p && *p != ' ' && *p != '\t')
+			p++;
+		n = p - start;
+		if (n <= plen || strncmp(start, XAGA_RAMOOPS_PREFIX, plen))
+			continue;
+		if (len + n + 2 > sizeof(xaga_lk_ramoops))
+			break;
+		if (len)
+			xaga_lk_ramoops[len++] = ' ';
+		memcpy(xaga_lk_ramoops + len, start, n);
+		len += n;
+		xaga_lk_ramoops[len] = '\0';
+	}
+
+	if (xaga_lk_ramoops[0])
+		pr_info("XAGA-RAMOOPS: inherited from LK: %s\n",
+			xaga_lk_ramoops);
+}
 
 void __init __no_sanitize_address setup_arch(char **cmdline_p)
 {
@@ -877,11 +1173,18 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 
 	setup_machine_fdt(__fdt_pointer);
 
+	/* Save LK's LVTS calibration blob before we replace its FDT below. */
+	xaga_capture_lk_devinfo(initial_boot_params);
+
 	/* boot_command_line now holds LK's /chosen/bootargs, before we swap in
 	 * our embedded FDT below and re-read our own. Print it so we can see
 	 * exactly what LK passes (e.g. ramoops.mem_address/...) and decide what
 	 * to keep. */
 	pr_info("%s-LK-CMDLINE: %s\n", BOARD_DTB_LOG_TAG, boot_command_line);
+	if (!IS_ENABLED(CONFIG_XIAOMI_RUBENS)) {
+		xaga_capture_lk_ramoops(boot_command_line);
+		xaga_parse_hwid(boot_command_line);
+	}
 
 	/*
 	 * XAGA/RUBENS: override the FDT LK handed us (its Android DT) with our
@@ -898,6 +1201,7 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 			BOARD_DTB_LOG_TAG, BOARD_DTB_NAME,
 			(int)(BOARD_DTB_END - BOARD_DTB_START));
 		initial_boot_params = BOARD_DTB_START;
+		initial_boot_params_pa = __pa_symbol(BOARD_DTB_START);
 
 		/*
 		 * LK's cmdline was already captured by setup_machine_fdt()
@@ -912,15 +1216,43 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 			boot_command_line);
 
 		/*
-		 * Keep every clock/power-domain running. LK left the display
-		 * (and UFS) clocked and scanning; without a DRM driver, the
-		 * clock core would gate the DISP clocks at late boot and
-		 * freeze the panel. clk_ignore_unused is a __setup param,
-		 * parsed after setup_arch(), so appending it here is enough.
+		 * Restore the ramoops geometry LK passed, so pstore uses LK's
+		 * 0x48090000 window instead of a private DTS node.  LK does not
+		 * pass record_size/ecc, so keep the values this port used
+		 * before (mainline would otherwise fall back to a 4 KiB
+		 * record zone and no header ECC).
 		 */
-		if (!strstr(boot_command_line, "clk_ignore_unused"))
-			strncat(boot_command_line, " clk_ignore_unused",
-				COMMAND_LINE_SIZE - strlen(boot_command_line) - 1);
+		if (xaga_lk_ramoops[0]) {
+			size_t used = strlen(boot_command_line);
+			size_t left = used < COMMAND_LINE_SIZE ?
+				      COMMAND_LINE_SIZE - used : 0;
+			int n;
+
+			if (!left) {
+				pr_warn("XAGA-RAMOOPS: no room in cmdline\n");
+			} else {
+				n = snprintf(boot_command_line + used, left,
+					     " %s ramoops.record_size=0x20000 ramoops.ecc=16",
+					     xaga_lk_ramoops);
+				if (n < 0 || (size_t)n >= left)
+					pr_warn("XAGA-RAMOOPS: cmdline truncated\n");
+				else
+					pr_info("XAGA-CMDLINE(ramoops): %s\n",
+						boot_command_line + used);
+			}
+		}
+
+		/*
+		 * clk_ignore_unused is deliberately NOT force-appended any
+		 * more. It was a bring-up crutch: before the DRM driver
+		 * existed, the clock core would gate the LK-left DISP clocks
+		 * at late_initcall and freeze the panel. That is now the DRM
+		 * driver's job, and the flag had grown expensive -- it left
+		 * ~389 hw-enabled clocks with no Linux consumer ungated
+		 * (mmpll 2.75GHz, ccipll_ck 1.34GHz, and the whole
+		 * img/cam/disp/venc tree). It is now opt-in via
+		 * chosen/bootargs in the board DTS.
+		 */
 
 		/* Reboot after a panic so ramoops/pstore can be read on the next
 		 * boot (and the box does not sit hung awaiting a power cycle). */
@@ -976,15 +1308,16 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 	/* Parse the ACPI tables for possible boot-time configuration */
 	acpi_boot_table_init();
 
-	if (acpi_disabled)
+	if (acpi_disabled) {
+		if (!IS_ENABLED(CONFIG_XIAOMI_RUBENS))
+			xaga_override_model();
 		unflatten_device_tree();
+	}
 
 	bootmem_init();
 
 	kasan_init();
 	request_standard_resources();
-
-	early_ioremap_reset();
 
 	if (acpi_disabled)
 		psci_dt_init();
@@ -1071,3 +1404,36 @@ static int __init check_mmu_enabled_at_boot(void)
 	return 0;
 }
 device_initcall_sync(check_mmu_enabled_at_boot);
+
+/*
+ * XAGA: LK's kedump_avail() skips the AEE dump while the mini-rdump header at
+ * 0x48170000 still starts with 0x81 'E' 'L' 'F', the "already dumped" marker
+ * that kedump_done() writes after a successful dump.  Stock's mrdump
+ * userspace clears it after collecting the dump; this kernel has no mrdump
+ * driver, so clear it once per boot, otherwise LK never records another
+ * exception and a WDT/cold reset loses the ramoops window.
+ */
+#define XAGA_MINIRDUMP_BASE	0x48170000UL
+#define XAGA_MRDUMP_ELF_MARKER	0x464c4581U	/* 0x81 'E' 'L' 'F' */
+
+static int __init xaga_clear_minirdump_marker(void)
+{
+	void __iomem *va;
+	u32 magic;
+
+	va = ioremap(XAGA_MINIRDUMP_BASE, 0x1000);
+	if (!va)
+		return 0;
+
+	magic = readl(va);
+	if (magic == XAGA_MRDUMP_ELF_MARKER) {
+		writel(0, va);
+		pr_info("XAGA-MRDUMP: cleared stale mini-rdump marker\n");
+	} else {
+		pr_info("XAGA-MRDUMP: mini-rdump marker %#x, left alone\n",
+			magic);
+	}
+	iounmap(va);
+	return 0;
+}
+late_initcall(xaga_clear_minirdump_marker);

@@ -1471,6 +1471,8 @@ static void v4l_fill_fmtdesc(struct v4l2_fmtdesc *fmt)
 	case V4L2_META_FMT_C3ISP_STATS:		descr = "Amlogic C3 ISP Statistics"; break;
 	case V4L2_META_FMT_MALI_C55_PARAMS:	descr = "ARM Mali-C55 ISP Parameters"; break;
 	case V4L2_META_FMT_MALI_C55_STATS:	descr = "ARM Mali-C55 ISP 3A Statistics"; break;
+	case V4L2_META_FMT_RPPX1_PARAMS:	descr = "Dreamchip RPP-X1 ISP Parameters"; break;
+	case V4L2_META_FMT_RPPX1_STATS:	descr = "Dreamchip RPP-X1 ISP Statistics"; break;
 	case V4L2_PIX_FMT_NV12_8L128:	descr = "NV12 (8x128 Linear)"; break;
 	case V4L2_PIX_FMT_NV12M_8L128:	descr = "NV12M (8x128 Linear)"; break;
 	case V4L2_PIX_FMT_NV12_10BE_8L128:	descr = "10-bit NV12 (8x128 Linear, BE)"; break;
@@ -1770,7 +1772,17 @@ static int v4l_s_fmt(const struct v4l2_ioctl_ops *ops, struct file *file,
 	case V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE:
 		if (unlikely(!ops->vidioc_s_fmt_vid_cap_mplane))
 			break;
-		memset_after(p, 0, fmt.pix_mp.xfer_func);
+		/*
+		 * xaga: do not clear fmt.pix_mp.reserved[] here.  MediaTek's camera
+		 * HAL passes a media-request fd in those bytes so that
+		 * mtk_cam_vidioc_s_fmt() can arm a per-request format update
+		 * (SINK_FMT_UPDATE -> CAM_CMD_CONFIG, and the CAMSV/sv TG geometry).
+		 * Zeroing it makes that ioctl fail with -EINVAL.  The vendor kernel
+		 * gates exactly this clear behind the
+		 * android_vh_clear_reserved_fmt_fields hook for the same reason;
+		 * reserved[] is the last member, so the clear would remove the fd
+		 * and nothing else.
+		 */
 		for (i = 0; i < p->fmt.pix_mp.num_planes; i++)
 			memset_after(&p->fmt.pix_mp.plane_fmt[i],
 				     0, bytesperline);

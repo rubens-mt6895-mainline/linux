@@ -21,6 +21,7 @@
 
 /dts-v1/;
 
+#define MT6895_BOARD_RUBENS
 #include "mt6895-xiaomi-xaga.dts"
 #include <dt-bindings/interrupt-controller/irq.h>
 
@@ -562,3 +563,15 @@
 	pinctrl-1 = <&rubens_lcm_dsi_te>;
 	status = "okay";
 };
+
+/* These devices are populated on Xaga variants. Keep their drivers and
+ * pin configurations inactive on the Rubens board.
+ */
+/delete-node/ &ktd2687;
+&xaga_cp_manager { status = "disabled"; };
+&sc8551_master { status = "disabled"; };
+&sc8551_slave { status = "disabled"; };
+&sc8561_master { status = "disabled"; };
+&sc8561_slave { status = "disabled"; };
+&i2c3 { /delete-node/ nfc@28; };
+&spi3 { status = "disabled"; /delete-node/ fpc@0; };

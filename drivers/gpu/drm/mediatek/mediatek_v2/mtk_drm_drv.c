@@ -334,10 +334,57 @@ static void mtk_atomic_wait_for_fences(struct drm_atomic_commit *state)
 {
 	struct drm_plane *plane;
 	struct drm_plane_state *plane_state;
-	int i;
+	int i, ret;
 
-	for_each_old_plane_in_state(state, plane, plane_state, i)
-		mtk_fb_wait(plane->state->fb);
+	/*
+	 * Wait for the buffers that are about to be scanned out, not the ones
+	 * being replaced.
+	 */
+	for_each_new_plane_in_state(state, plane, plane_state, i) {
+		/* Implicit fences attached to the dma-buf itself. */
+		mtk_fb_wait(plane_state->fb);
+
+		/*
+		 * Explicit fence: userspace (drm_hwcomposer) hands us the GPU
+		 * render completion fence through the plane's IN_FENCE_FD
+		 * property, which the atomic core stores in plane_state->fence.
+		 *
+		 * Not waiting for it lets the OVL start scanning out the client
+		 * composition target while the GPU is still drawing it.  With
+		 * full screen blur that lands late in the frame, so the panel
+		 * alternates between the finished and the not-yet-blurred
+		 * content while a screencap (which reads the buffer after the
+		 * GPU is done) looks perfectly stable.
+		 */
+		if (!plane_state->fence)
+			continue;
+
+		ret = dma_fence_wait_timeout(plane_state->fence, false,
+					     msecs_to_jiffies(MTK_FENCE_WAIT_TIMEOUT_MS));
+		if (ret == 0) {
+			const char *drv = "?", *tl = "?";
+
+			if (plane_state->fence->ops) {
+				if (plane_state->fence->ops->get_driver_name)
+					drv = plane_state->fence->ops->get_driver_name(
+						plane_state->fence);
+				if (plane_state->fence->ops->get_timeline_name)
+					tl = plane_state->fence->ops->get_timeline_name(
+						plane_state->fence);
+			}
+			DDPAEE("%s:%d, fence wait timed out after %d ms (drv=%s tl=%s ctx=%llu seq=%llu), committing anyway\n",
+			       __func__, __LINE__, MTK_FENCE_WAIT_TIMEOUT_MS,
+			       drv, tl,
+			       (unsigned long long)plane_state->fence->context,
+			       (unsigned long long)plane_state->fence->seqno);
+		} else if (ret < 0) {
+			DDPAEE("%s:%d, fence wait failed:%d\n",
+			       __func__, __LINE__, ret);
+		}
+
+		dma_fence_put(plane_state->fence);
+		plane_state->fence = NULL;
+	}
 }
 
 #define UNIT 32768
@@ -1506,6 +1553,14 @@ static int mtk_atomic_commit(struct drm_device *drm,
 	struct mtk_drm_crtc *mtk_crtc;
 	int ret, i = 0;
 	int index;
+	/*
+	 * Even a "blocking" commit must not run mtk_atomic_complete() while
+	 * holding the per-CRTC locks: ddp_cmdq_cb() needs mtk_crtc->lock to
+	 * signal the previous frame's CRTC out-fence, and the fence we wait for
+	 * here may depend on that out-fence.  Queue the work like the async
+	 * path and wait for it after the locks are dropped.
+	 */
+	bool wait_complete = !async;
 
 	DDP_PROFILE("[PROFILE] %s+\n", __func__);
 	ret = drm_atomic_helper_prepare_planes(drm, state);
@@ -1548,10 +1603,7 @@ static int mtk_atomic_commit(struct drm_device *drm,
 	}
 
 	drm_atomic_commit_get(state);
-	if (async)
-		mtk_atomic_schedule(private, state);
-	else
-		mtk_atomic_complete(private, state);
+	mtk_atomic_schedule(private, state);
 
 	mutex_nested_time_end = sched_clock();
 	mutex_nested_time_period =
@@ -1581,6 +1633,12 @@ err_mutex_unlock:
 	DRM_MMP_EVENT_END(mutex_lock, 0, 0);
 
 	mutex_unlock(&private->commit.lock);
+
+	/* CRTC and commit locks are dropped now, so the commit work can wait
+	 * for fences without blocking the page-flip completion callbacks or
+	 * the present-fence release thread (which takes commit.lock). */
+	if (wait_complete)
+		flush_work(&private->commit.work);
 	DDP_PROFILE("[PROFILE] %s-\n", __func__);
 
 	return 0;
@@ -4664,6 +4722,23 @@ static int mtk_drm_kms_init(struct drm_device *drm)
 	drm->mode_config.max_height = 4096;
 	drm->mode_config.funcs = &mtk_drm_mode_config_funcs;
 
+	/*
+	 * Start the display's multimedia DVFS client before any CRTC or
+	 * worker thread exists.  VCORE is shared with the codecs and the
+	 * pixel clock vote is taken as early as the first enable, so a
+	 * failure here - an unusable OPP table, a deferred DVFSRC provider -
+	 * aborts the bind while the unwind below is still trivial.
+	 */
+	if (mtk_drm_helper_get_opt(private->helper_opt,
+			MTK_DRM_OPT_MMDVFS_SUPPORT)) {
+		ret = mtk_drm_mmdvfs_init(drm->dev);
+		if (ret) {
+			dev_err(drm->dev, "Failed to initialize mmdvfs: %d\n",
+				ret);
+			goto err_config_cleanup;
+		}
+	}
+
 	ret = component_bind_all(drm->dev, drm);
 	if (ret)
 		goto err_config_cleanup;
@@ -4762,9 +4837,6 @@ static int mtk_drm_kms_init(struct drm_device *drm)
 #endif
 	disp_dbg_init(drm);
 	PanelMaster_Init(drm);
-	if (mtk_drm_helper_get_opt(private->helper_opt,
-			MTK_DRM_OPT_MMDVFS_SUPPORT))
-		mtk_drm_mmdvfs_init(drm->dev);
 	DDPINFO("%s-\n", __func__);
 	mtk_drm_init_dummy_table(private);
 
@@ -4801,6 +4873,7 @@ put_dma_dev:
 err_component_unbind:
 	component_unbind_all(drm->dev, drm);
 err_config_cleanup:
+	mtk_drm_mmdvfs_exit(drm->dev);
 	drm_mode_config_cleanup(drm);
 
 	return ret;
@@ -4818,6 +4891,9 @@ static void mtk_drm_kms_deinit(struct drm_device *drm)
 	//drm_vblank_cleanup(drm);
 	component_unbind_all(drm->dev, drm);
 	drm_mode_config_cleanup(drm);
+
+	/* No CRTC left that could still vote for a clock step. */
+	mtk_drm_mmdvfs_exit(drm->dev);
 
 	disp_dbg_deinit();
 	PanelMaster_Deinit();
@@ -5098,6 +5174,12 @@ static void mtk_drm_unbind(struct device *dev)
 	drm_dev_unregister(private->drm);
 	drm_dev_put(private->drm);
 	private->drm = NULL;
+
+	/*
+	 * Drop the DVFSRC client with the CRTCs it belongs to, so a later
+	 * bind reads the tables again instead of reusing stale requests.
+	 */
+	mtk_drm_mmdvfs_exit(dev);
 }
 
 static const struct component_master_ops mtk_drm_ops = {
