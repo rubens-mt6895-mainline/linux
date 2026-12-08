@@ -185,7 +185,7 @@ int host_ready_init(void)
 	INIT_WORK(&sensor_ready_work, sensor_ready_work_fn);
 	INIT_DELAYED_WORK(&sensor_rescure_work, sensor_rescure_work_fn);
 	sensor_ready_workqueue = alloc_workqueue("sensor_ready",
-		WQ_MEM_RECLAIM | WQ_HIGHPRI, 0);
+		WQ_PERCPU | WQ_MEM_RECLAIM | WQ_HIGHPRI, 0);
 	if (!sensor_ready_workqueue) {
 		pr_err("alloc workqueue fail\n");
 		return -ENOMEM;

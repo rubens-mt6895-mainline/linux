@@ -18,6 +18,7 @@
 #define pr_fmt(fmt) "timesync " fmt
 
 #include <linux/slab.h>
+#include <linux/of.h>
 #include <linux/timekeeping.h>
 #include <linux/timer.h>
 #include <linux/suspend.h>
@@ -104,7 +105,9 @@ static int timesync_comm_with_nolock(void)
 		return -ENOMEM;
 	ctrl->sensor_type = 0;
 	ctrl->command = SENS_COMM_CTRL_TIMESYNC_CMD;
-	ctrl->length = sizeof(*time);
+	/* Rubens firmware accepts only the two 64-bit counters. */
+	ctrl->length = of_machine_is_compatible("xiaomi,rubens") ?
+		offsetof(struct sensor_comm_timesync, sched_clock) : sizeof(*time);
 	time = (struct sensor_comm_timesync *)ctrl->data;
 
 	local_irq_save(flags);

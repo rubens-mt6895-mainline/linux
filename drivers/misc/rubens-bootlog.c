@@ -158,24 +158,7 @@ out:
 	return ret;
 }
 
-static dev_t rubens_bootlog_devt;
-static bool rubens_bootlog_devt_valid;
-
-/*
- * early_lookup_bdev() lives in .init and must not be called once the init
- * sections are freed, so resolve the target once here while they are still
- * mapped.  When the partition is not ready yet, the open falls back to the
- * /dev/disk/by-* symlinks that udev creates after the rootfs is up.
- */
-static bool rubens_bootlog_resolve_early(void)
-{
-	if (rubens_bootlog_devt_valid)
-		return true;
-	if (early_lookup_bdev(rubens_bootlog_target, &rubens_bootlog_devt))
-		return false;
-	rubens_bootlog_devt_valid = true;
-	return true;
-}
+static dev_t rubens_bootlog_devt __ro_after_init;
 
 static bool rubens_bootlog_target_path(char *buf, size_t len)
 {
@@ -209,7 +192,7 @@ static bool rubens_bootlog_open_bdev(void)
 	if (rubens_bootlog_file)
 		return true;
 
-	if (rubens_bootlog_resolve_early()) {
+	if (rubens_bootlog_devt) {
 		devt = rubens_bootlog_devt;
 	} else {
 		if (!rubens_bootlog_target_path(path, sizeof(path)) ||
@@ -358,11 +341,13 @@ static struct kmsg_dumper rubens_bootlog_kmsg_dumper = {
 
 static int __init rubens_bootlog_init(void)
 {
-	/*
-	 * Arm the panic dumper first: the oops partition may only appear later
-	 * (UFS LUN discovery and SCSI disk registration are asynchronous), and
-	 * a crash before that must still not lose the capability to capture.
+	dev_t devt;
+
+	/* Only init code may call early_lookup_bdev(). Late UFS discovery
+	 * uses the normal device path when the periodic worker retries.
 	 */
+	if (!early_lookup_bdev(rubens_bootlog_target, &devt))
+		rubens_bootlog_devt = devt;
 	rubens_bootlog_enabled = true;
 	INIT_DELAYED_WORK(&rubens_bootlog_work, rubens_bootlog_flush);
 	kmsg_dump_register(&rubens_bootlog_kmsg_dumper);
@@ -373,14 +358,7 @@ static int __init rubens_bootlog_init(void)
 		rubens_bootlog_target);
 	rubens_earlylog_stage(16);
 	/*
-	 * Try to resolve the target now, while the init sections that host
-	 * early_lookup_bdev() are still mapped.  Failure is fine: the open
-	 * path retries through /dev/disk/by-* after udev has run.
-	 */
-	rubens_bootlog_resolve_early();
-
-	/*
-	 * Take the first snapshot synchronously: late_initcall_sync runs in
+	 * Take the first snapshot synchronously: device_initcall_sync runs in
 	 * process context and committing a record before the initcalls return
 	 * maximizes the chance of capturing a crash early in userspace. The
 	 * flush reschedules itself for the periodic updates.
