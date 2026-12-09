@@ -581,7 +581,12 @@ static int sensorhub_iio_read_raw(struct iio_dev *indio_dev,
 				msecs_to_jiffies(SENSORHUB_IIO_READ_TIMEOUT_MS));
 		if (ret < 0)
 			return ret;	/* interrupted by a signal */
-		if (ret == 0)
+		/*
+		 * Step counter is an on-change sensor: the SCP only emits a
+		 * sample when steps occur, so return the cached count (0
+		 * initially) instead of timing out when the device is still.
+		 */
+		if (ret == 0 && st->sensor_type != SENSOR_TYPE_STEP_COUNTER)
 			return -ETIMEDOUT;
 
 		mutex_lock(&st->lock);

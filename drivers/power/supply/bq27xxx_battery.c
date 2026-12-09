@@ -635,6 +635,8 @@ static enum power_supply_property bq27500_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 #define bq27510g1_props bq27500_props
 #define bq27510g2_props bq27500_props
@@ -655,6 +657,8 @@ static enum power_supply_property bq27510g3_props[] = {
 	POWER_SUPPLY_PROP_CYCLE_COUNT,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 static enum power_supply_property bq27520g1_props[] = {
@@ -675,6 +679,8 @@ static enum power_supply_property bq27520g1_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 #define bq27520g2_props bq27500_props
@@ -697,6 +703,8 @@ static enum power_supply_property bq27520g3_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 static enum power_supply_property bq27520g4_props[] = {
@@ -714,6 +722,8 @@ static enum power_supply_property bq27520g4_props[] = {
 	POWER_SUPPLY_PROP_CYCLE_COUNT,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 static enum power_supply_property bq27521_props[] = {
@@ -761,6 +771,8 @@ static enum power_supply_property bq27541_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 #define bq27542_props bq27541_props
 #define bq27546_props bq27541_props
@@ -835,6 +847,8 @@ static enum power_supply_property bq27z561_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 static enum power_supply_property bq28z610_props[] = {
@@ -855,6 +869,8 @@ static enum power_supply_property bq28z610_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 static enum power_supply_property bq34z100_props[] = {
@@ -877,6 +893,8 @@ static enum power_supply_property bq34z100_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 static enum power_supply_property bq78z100_props[] = {
@@ -897,6 +915,8 @@ static enum power_supply_property bq78z100_props[] = {
 	POWER_SUPPLY_PROP_POWER_AVG,
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 struct bq27xxx_dm_reg {
@@ -1913,6 +1933,39 @@ static int bq27xxx_battery_current_and_status(
 	return 0;
 }
 
+static void bq27xxx_apply_charge_control(struct bq27xxx_device_info *di)
+{
+	struct power_supply *charger;
+	union power_supply_propval val;
+	int cap = di->cache.capacity;
+	bool want_inhibit;
+
+	if (di->chip != BQ28Z610 || cap < 0)
+		return;
+
+	if (di->charge_ctrl_end < 100) {
+		if (!di->charge_inhibited && cap >= di->charge_ctrl_end)
+			want_inhibit = true;
+		else if (di->charge_inhibited && cap <= di->charge_ctrl_start)
+			want_inhibit = false;
+		else
+			return;
+	} else if (di->charge_inhibited) {
+		want_inhibit = false;
+	} else {
+		return;
+	}
+
+	charger = power_supply_get_by_name("mtk-master-charger");
+	if (!charger)
+		return;
+
+	val.intval = want_inhibit ? 0 : 1;
+	if (!power_supply_set_property(charger, POWER_SUPPLY_PROP_STATUS, &val))
+		di->charge_inhibited = want_inhibit;
+	power_supply_put(charger);
+}
+
 static void bq27xxx_battery_update_unlocked(struct bq27xxx_device_info *di)
 {
 	union power_supply_propval status = di->last_status;
@@ -1942,6 +1995,8 @@ static void bq27xxx_battery_update_unlocked(struct bq27xxx_device_info *di)
 
 	if (memcmp(&di->cache, &cache, sizeof(cache)) != 0)
 		di->cache = cache;
+
+	bq27xxx_apply_charge_control(di);
 
 	di->last_update = jiffies;
 
@@ -2224,11 +2279,62 @@ static int bq27xxx_battery_get_property(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_MANUFACTURER:
 		val->strval = BQ27XXX_MANUFACTURER;
 		break;
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
+		val->intval = di->charge_ctrl_start;
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+		val->intval = di->charge_ctrl_end;
+		break;
 	default:
 		return -EINVAL;
 	}
 
 	return ret;
+}
+
+static int bq27xxx_battery_set_property(struct power_supply *psy,
+				       enum power_supply_property psp,
+				       const union power_supply_propval *val)
+{
+	struct bq27xxx_device_info *di = power_supply_get_drvdata(psy);
+	int v = val->intval;
+	int ret = 0;
+
+	mutex_lock(&di->lock);
+	switch (psp) {
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
+		if (v < 0 || v >= 100 || v >= di->charge_ctrl_end) {
+			ret = -EINVAL;
+			break;
+		}
+		di->charge_ctrl_start = v;
+		bq27xxx_apply_charge_control(di);
+		power_supply_changed(di->bat);
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+		if (v < 1 || v > 100) {
+			ret = -EINVAL;
+			break;
+		}
+		di->charge_ctrl_end = v;
+		if (di->charge_ctrl_start >= di->charge_ctrl_end)
+			di->charge_ctrl_start = di->charge_ctrl_end - 1;
+		bq27xxx_apply_charge_control(di);
+		power_supply_changed(di->bat);
+		break;
+	default:
+		ret = -EINVAL;
+		break;
+	}
+	mutex_unlock(&di->lock);
+	return ret;
+}
+
+static int bq27xxx_battery_property_is_writeable(struct power_supply *psy,
+						 enum power_supply_property psp)
+{
+	return psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD ||
+	       psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD;
 }
 
 static void bq27xxx_external_power_changed(struct power_supply *psy)
@@ -2262,11 +2368,16 @@ int bq27xxx_battery_setup(struct bq27xxx_device_info *di)
 	if (!psy_desc)
 		return -ENOMEM;
 
+	di->charge_ctrl_start = 0;
+	di->charge_ctrl_end = 100;
+
 	psy_desc->name = di->name;
 	psy_desc->type = POWER_SUPPLY_TYPE_BATTERY;
 	psy_desc->properties = bq27xxx_chip_data[di->chip].props;
 	psy_desc->num_properties = bq27xxx_chip_data[di->chip].props_size;
 	psy_desc->get_property = bq27xxx_battery_get_property;
+	psy_desc->set_property = bq27xxx_battery_set_property;
+	psy_desc->property_is_writeable = bq27xxx_battery_property_is_writeable;
 	psy_desc->external_power_changed = bq27xxx_external_power_changed;
 
 	/* Cancel the poll work after the power_supply is unregistered. */

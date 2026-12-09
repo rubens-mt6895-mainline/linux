@@ -154,7 +154,8 @@ static int mt6375_tcpm_apply_sink(struct mt6375_chg_data *ddata)
 		goto fault;
 	ret = mt6375_chg_field_set(ddata, F_BUCK_EN, 1);
 	if (!ret)
-		ret = mt6375_chg_field_set(ddata, F_CHG_EN, 1);
+		ret = mt6375_chg_field_set(ddata, F_CHG_EN,
+					   !ddata->charge_inhibit);
 	if (ret)
 		goto fault;
 	atomic_set(&ddata->attach, 1);
@@ -182,6 +183,10 @@ static int mt6375_tcpm_set_property(struct mt6375_chg_data *ddata,
 		ddata->sink_requested = val->intval;
 		if (!ddata->sink_requested)
 			ddata->sink_limit_ua = 0;
+		ret = mt6375_tcpm_apply_sink(ddata);
+		break;
+	case POWER_SUPPLY_PROP_STATUS:
+		ddata->charge_inhibit = (val->intval == 0);
 		ret = mt6375_tcpm_apply_sink(ddata);
 		break;
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:

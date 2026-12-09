@@ -63,6 +63,9 @@ struct bq27xxx_device_info {
 	int charge_design_full;
 	int voltage_min_design;
 	int voltage_max_design;
+	int charge_ctrl_start;
+	int charge_ctrl_end;
+	bool charge_inhibited;
 	bool removed;
 	unsigned long last_update;
 	union power_supply_propval last_status;

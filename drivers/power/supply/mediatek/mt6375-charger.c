@@ -259,6 +259,7 @@ struct mt6375_chg_data {
 	bool source_enabled;
 	bool power_fault;
 	bool sink_requested;
+	bool charge_inhibit;
 	u32 sink_limit_ua;
 	struct workqueue_struct *wq;
 	struct work_struct bc12_work;
@@ -1421,7 +1422,7 @@ static int mt6375_chg_get_property(struct power_supply *psy,
 		if (ret < 0)
 			break;
 		vbus = vbus / 1000;
-		if (vbus > 3600 && _val == 1)
+		if (vbus > 3600 && _val == 1 && !ddata->charge_inhibit)
 			_val = 4;
 		mt_dbg(ddata->dev, "get mt6375 charger status=%d vbus = %d\n", _val, vbus);
 		val->intval = to_psy_status(_val);
