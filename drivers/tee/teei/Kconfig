@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config MICROTRUST_TEE_SUPPORT
+	tristate "Microtrust ISEE support on Xiaomi Redmi K50"
+	depends on XIAOMI_RUBENS && OF
+	depends on m
+	help
+	  Build the normal-world driver for the Microtrust trusted execution
+	  environment on the Redmi K50 (Rubens, MT6895). The isee module
+	  provides the shared-memory transport and the device interfaces used
+	  by the factory teei_daemon and fingerprint HAL.
