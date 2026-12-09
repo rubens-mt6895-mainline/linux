@@ -122,6 +122,8 @@ struct scp {
 	struct regmap *semi;
 	struct regmap *hwv_regmap;
 	struct scp_ctrl_reg ctrl_reg;
+	const struct scp_subdomain *subdomains;
+	int num_subdomains;
 };
 
 struct scp_subdomain {

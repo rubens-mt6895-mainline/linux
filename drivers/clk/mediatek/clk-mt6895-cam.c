@@ -7,17 +7,13 @@
 #include <linux/module.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
+#include <linux/slab.h>
 
 #include "clk-mtk.h"
 #include "clk-gate.h"
 
 #include <dt-bindings/clock/mt6895-clk.h>
-
-#define MT_CCF_BRINGUP		1
-
-/* Regular Number Definition */
-#define INV_OFS			-1
-#define INV_BIT			-1
 
 static const struct mtk_gate_regs cam_mr_cg_regs = {
 	.set_ofs = 0x4,
@@ -60,7 +56,7 @@ static const struct mtk_gate cam_mr_clks[] = {
 			"cam_ck"/* parent */, 7),
 	GATE_CAM_MR(CLK_CAM_MR_PDA1, "cam_mr_pda1",
 			"cam_ck"/* parent */, 8),
-	GATE_CAM_MR(CLK_CAM_MR_LARBX_DUMMY, "cam_mr_larbx_dummy",
+	GATE_CAM_MR_NULL_OP(CLK_CAM_MR_LARBX_DUMMY, "cam_mr_larbx_dummy",
 			"cam_ck"/* parent */, 0),
 };
 
@@ -334,12 +330,17 @@ static const struct mtk_gate_regs cam_m_cg_regs = {
 	}
 
 static const struct mtk_gate cam_m_clks[] = {
+	/* Gates borrowed by SCPSYS during CAM_MAIN and child transitions. */
 	GATE_CAM_M(CLK_CAM_MAIN_LARB13_CON, "cam_m_larb13_con",
 			"cam_ck"/* parent */, 0),
 	GATE_CAM_M(CLK_CAM_MAIN_LARB14_CON, "cam_m_larb14_con",
 			"cam_ck"/* parent */, 1),
-	GATE_CAM_M(CLK_CAM_MAIN_CAM_CON, "cam_m_cam_con",
-			"cam_ck"/* parent */, 2),
+	GATE_CAM_M(CLK_CAM_MAIN_CAM2MM0_GALS_CON, "cam_m_cam2mm0_gcon",
+			"cam_ck"/* parent */, 29),
+	GATE_CAM_M(CLK_CAM_MAIN_CAM2MM1_GALS_CON, "cam_m_cam2mm1_gcon",
+			"cam_ck"/* parent */, 30),
+	GATE_CAM_M(CLK_CAM_MAIN_CAM2SYS_GALS_CON, "cam_m_cam2sys_gcon",
+			"cam_ck"/* parent */, 31),
 	GATE_CAM_M(CLK_CAM_MAIN_CAM_SUBA_CON, "cam_m_cam_suba_con",
 			"cam_ck"/* parent */, 3),
 	GATE_CAM_M(CLK_CAM_MAIN_CAM_SUBB_CON, "cam_m_cam_subb_con",
@@ -348,6 +349,9 @@ static const struct mtk_gate cam_m_clks[] = {
 			"cam_ck"/* parent */, 5),
 	GATE_CAM_M(CLK_CAM_MAIN_CAM_MRAW_CON, "cam_m_cam_mraw_con",
 			"cam_ck"/* parent */, 6),
+	/* Gates registered after genpd attachment. */
+	GATE_CAM_M(CLK_CAM_MAIN_CAM_CON, "cam_m_cam_con",
+			"cam_ck"/* parent */, 2),
 	GATE_CAM_M(CLK_CAM_MAIN_CAMTG_CON, "cam_m_camtg_con",
 			"camtm_ck"/* parent */, 7),
 	GATE_CAM_M(CLK_CAM_MAIN_SENINF_CON, "cam_m_seninf_con",
@@ -392,12 +396,6 @@ static const struct mtk_gate cam_m_clks[] = {
 			"cam_ck"/* parent */, 27),
 	GATE_CAM_M(CLK_CAM_MAIN_FAKE_ENG_CON, "cam_m_fake_eng_con",
 			"cam_ck"/* parent */, 28),
-	GATE_CAM_M(CLK_CAM_MAIN_CAM2MM0_GALS_CON, "cam_m_cam2mm0_gcon",
-			"cam_ck"/* parent */, 29),
-	GATE_CAM_M(CLK_CAM_MAIN_CAM2MM1_GALS_CON, "cam_m_cam2mm1_gcon",
-			"cam_ck"/* parent */, 30),
-	GATE_CAM_M(CLK_CAM_MAIN_CAM2SYS_GALS_CON, "cam_m_cam2sys_gcon",
-			"cam_ck"/* parent */, 31),
 	GATE_CAM_M_NULL_OP(CLK_CAM_MAIN_CAM_SUBA_CON_DUMMY, "cam_m_cam_suba_con_dummy",
 			"cam_ck"/* parent */, 3),
 	GATE_CAM_M_NULL_OP(CLK_CAM_MAIN_CAM_SUBB_CON_DUMMY, "cam_m_cam_subb_con_dummy",
@@ -444,45 +442,141 @@ static const struct of_device_id of_match_clk_mt6895_cam[] = {
 };
 
 
+/*
+ * SCPSYS needs cam_lp-* and cam_{suba,subb,subc,mraw}-* before it
+ * can publish even the non-camera power domains. The platform bus, in
+ * turn, powers the clock controller's island before calling probe.
+ * Publish only the gates used in the power sequence ahead of probe.
+ * SCPSYS enables them after PWR_ACK and reset release. They must neither
+ * runtime-resume their own domain nor read its registers during a clock
+ * status query. Consumer-only gates can use normal clock runtime PM.
+ */
+static unsigned int cam_transition_count(const struct mtk_clk_desc *desc)
+{
+	/* MAIN has five LARB/GALS and four child feeds. Other banks have LARBX. */
+	return desc == &cam_m_mcd ? 9 : 1;
+}
+
+static void __init cam_clk_init_early(struct device_node *node)
+{
+	const struct mtk_clk_desc *desc;
+	const struct of_device_id *match;
+	struct clk_hw_onecell_data *data;
+	struct mtk_gate *gates;
+	unsigned int count, i;
+	int ret = -ENOMEM;
+
+	if (!of_property_present(node, "power-domains"))
+		return;
+	match = of_match_node(of_match_clk_mt6895_cam, node);
+	desc = match->data;
+	count = cam_transition_count(desc);
+	data = mtk_alloc_clk_data(desc->num_clks);
+	if (!data)
+		goto err;
+	for (i = 0; i < data->num; i++)
+		data->hws[i] = ERR_PTR(-EPROBE_DEFER);
+
+	gates = kmemdup(desc->clks, sizeof(*gates) * count, GFP_KERNEL);
+	if (!gates)
+		goto free_data;
+	for (i = 0; i < count; i++)
+		gates[i].ops = &mtk_clk_gate_ops_setclr_no_status;
+	ret = mtk_clk_register_gates(NULL, node, gates, count, data);
+	if (ret)
+		goto free_gates;
+	ret = of_clk_add_hw_provider(node, of_clk_hw_onecell_get, data);
+	if (!ret)
+		return;
+
+	mtk_clk_unregister_gates(gates, count, data);
+free_gates:
+	kfree(gates);
+free_data:
+	mtk_free_clk_data(data);
+err:
+	pr_err("%pOF: cannot register SCPSYS transition clocks: %d\n", node, ret);
+}
+CLK_OF_DECLARE_DRIVER(mt6895_cam_main_r1a, "mediatek,mt6895-cam_main_r1a", cam_clk_init_early);
+CLK_OF_DECLARE_DRIVER(mt6895_camsys_rawa, "mediatek,mt6895-camsys_rawa", cam_clk_init_early);
+CLK_OF_DECLARE_DRIVER(mt6895_camsys_yuva, "mediatek,mt6895-camsys_yuva", cam_clk_init_early);
+CLK_OF_DECLARE_DRIVER(mt6895_camsys_rawb, "mediatek,mt6895-camsys_rawb", cam_clk_init_early);
+CLK_OF_DECLARE_DRIVER(mt6895_camsys_yuvb, "mediatek,mt6895-camsys_yuvb", cam_clk_init_early);
+CLK_OF_DECLARE_DRIVER(mt6895_camsys_rawc, "mediatek,mt6895-camsys_rawc", cam_clk_init_early);
+CLK_OF_DECLARE_DRIVER(mt6895_camsys_yuvc, "mediatek,mt6895-camsys_yuvc", cam_clk_init_early);
+CLK_OF_DECLARE_DRIVER(mt6895_camsys_mraw, "mediatek,mt6895-camsys_mraw", cam_clk_init_early);
+
 static int clk_mt6895_cam_grp_probe(struct platform_device *pdev)
 {
-	int r;
+	struct device *dev = &pdev->dev;
+	const struct mtk_clk_desc *desc = device_get_match_data(dev);
+	unsigned int first = cam_transition_count(desc);
+	unsigned int count = desc->num_clks - first;
+	struct clk_hw_onecell_data *data;
+	struct mtk_gate *gates;
+	int i, ret;
 
-#if MT_CCF_BRINGUP
-	pr_notice("%s: %s init begin\n", __func__, pdev->name);
-#endif
+	if (!of_property_present(dev->of_node, "power-domains"))
+		return mtk_clk_simple_probe(pdev);
 
-	r = mtk_clk_simple_probe(pdev);
-	if (r)
-		dev_err(&pdev->dev,
-			"could not register clock provider: %s: %d\n",
-			pdev->name, r);
+	data = mtk_devm_alloc_clk_data(dev, desc->num_clks);
+	if (!data)
+		return -ENOMEM;
+	gates = devm_kmemdup(dev, desc->clks + first, sizeof(*gates) * count,
+			     GFP_KERNEL);
+	if (!gates)
+		return -ENOMEM;
+	/* Dummy aliases share gate bits already held by the power controller. */
+	for (i = 0; i < count; i++)
+		if (gates[i].ops == &mtk_clk_gate_ops_setclr_dummys)
+			gates[i].flags |= CLK_IGNORE_UNUSED;
 
-#if MT_CCF_BRINGUP
-	pr_notice("%s: %s init end\n", __func__, pdev->name);
-#endif
+	ret = devm_pm_runtime_enable(dev);
+	if (ret)
+		return ret;
+	ret = pm_runtime_resume_and_get(dev);
+	if (ret < 0)
+		return ret;
+	ret = mtk_clk_register_gates(dev, dev->of_node, gates, count, data);
+	if (!ret) {
+		/* Lookup falls through to the early provider for transition IDs. */
+		ret = of_clk_add_hw_provider(dev->of_node, of_clk_hw_onecell_get, data);
+		if (ret)
+			mtk_clk_unregister_gates(gates, count, data);
+	}
 
-	return r;
+	pm_runtime_put(dev);
+	platform_set_drvdata(pdev, data);
+	return ret;
+}
+
+static void clk_mt6895_cam_grp_remove(struct platform_device *pdev)
+{
+	const struct mtk_clk_desc *desc = device_get_match_data(&pdev->dev);
+	unsigned int first = cam_transition_count(desc);
+
+	if (!of_property_present(pdev->dev.of_node, "power-domains")) {
+		mtk_clk_simple_remove(pdev);
+		return;
+	}
+
+	of_clk_del_provider(pdev->dev.of_node);
+	mtk_clk_unregister_gates(desc->clks + first, desc->num_clks - first,
+				 platform_get_drvdata(pdev));
 }
 
 static struct platform_driver clk_mt6895_cam_drv = {
 	.probe = clk_mt6895_cam_grp_probe,
+	.remove = clk_mt6895_cam_grp_remove,
 	.driver = {
 		.name = "clk-mt6895-cam",
 		.of_match_table = of_match_clk_mt6895_cam,
 	},
 };
-
 static int __init clk_mt6895_cam_init(void)
 {
 	return platform_driver_register(&clk_mt6895_cam_drv);
 }
-
-static void __exit clk_mt6895_cam_exit(void)
-{
-	platform_driver_unregister(&clk_mt6895_cam_drv);
-}
-
 arch_initcall(clk_mt6895_cam_init);
-module_exit(clk_mt6895_cam_exit);
+
 MODULE_LICENSE("GPL");

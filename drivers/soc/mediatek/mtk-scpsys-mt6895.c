@@ -633,11 +633,9 @@ static const struct of_device_id of_scpsys_match_tbl[] = {
 
 static int mt6895_scpsys_probe(struct platform_device *pdev)
 {
-	const struct scp_subdomain *sd;
 	const struct scp_soc_data *soc;
 	struct scp *scp;
-	struct genpd_onecell_data *pd_data;
-	int i, ret;
+	int ret;
 
 	soc = of_device_get_match_data(&pdev->dev);
 
@@ -648,21 +646,11 @@ static int mt6895_scpsys_probe(struct platform_device *pdev)
 	if (IS_ERR(scp))
 		return PTR_ERR(scp);
 
+	scp->subdomains = soc->subdomains;
+	scp->num_subdomains = soc->num_subdomains;
 	ret = mtk_register_power_domains(pdev, scp, soc->num_domains);
 	if (ret)
 		return ret;
-
-	pd_data = &scp->pd_data;
-
-	for (i = 0, sd = soc->subdomains; i < soc->num_subdomains; i++, sd++) {
-		ret = pm_genpd_add_subdomain(pd_data->domains[sd->origin],
-					     pd_data->domains[sd->subdomain]);
-		if (ret && IS_ENABLED(CONFIG_PM)) {
-			dev_err(&pdev->dev, "Failed to add subdomain: %d\n",
-				ret);
-			return ret;
-		}
-	}
 
 	dev_info(&pdev->dev, "XAGA-SCPSYS: registered %d power domains\n",
 		 soc->num_domains);

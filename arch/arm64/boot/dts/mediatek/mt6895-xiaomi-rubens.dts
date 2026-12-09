@@ -23,11 +23,25 @@
 
 #define MT6895_BOARD_RUBENS
 #include "mt6895-xiaomi-xaga.dts"
+#include "mt6895-rubens-camera.dtsi"
 #include <dt-bindings/interrupt-controller/irq.h>
 
 / {
 	model = "Xiaomi Redmi K50";
 	compatible = "xiaomi,rubens", "mediatek,mt6895";
+
+	/* The IR LED supply, MT6368 VIO28, is fixed at 2.8 V and always on. */
+	irled {
+		compatible = "pwm-ir-tx";
+		pwms = <&pwm 1 26316>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ir_tx_pins>;
+	};
+
+	simtray {
+		compatible = "xiaomi,simtray-status";
+		status-gpios = <&pio 42 GPIO_ACTIVE_HIGH>;
+	};
 
 	chosen {
 		/* Keep the panel console from blanking after 10 idle minutes. */
@@ -483,13 +497,49 @@
 	regulator-max-microvolt = <3000000>;
 };
 
-/* Command-mode TE input used by the v2 DSI driver. */
+&pwm {
+	status = "okay";
+};
+
 &pio {
 	/* The base SoC file carries the xaga NT36672C groups under these names. */
 	/delete-node/ ts-int-active;
 	/delete-node/ ts-int-suspend;
 	/delete-node/ ts-spi-mode;
 
+	ir_tx_pins: ir-tx-pins {
+		pins-ir-tx {
+			pinmux = <PINMUX_GPIO120__FUNC_PWM_1>;
+			bias-disable;
+			slew-rate = <1>;
+		};
+	};
+
+	ktd2687_pins_hwen_high: flash-hwen-high {
+		pins-hwen {
+			pinmux = <PINMUX_GPIO119__FUNC_GPIO119>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+
+	fp_pins_reset: fp-pins-reset {
+		pins-reset {
+			pinmux = <PINMUX_GPIO216__FUNC_GPIO216>;
+			bias-disable;
+		};
+	};
+
+	fp_pins_eint: fp-pins-eint {
+		pins-eint {
+			pinmux = <PINMUX_GPIO136__FUNC_GPIO136>;
+			bias-pull-up;
+			input-enable;
+			input-schmitt-enable;
+		};
+	};
+
+	/* Command-mode TE input used by the v2 DSI driver. */
 	rubens_lcm_dsi_te: lcm-dsi-te {
 		pins_cmd_dat {
 			pinmux = <PINMUX_GPIO40__FUNC_DSI_TE>;
@@ -564,14 +614,43 @@
 	status = "okay";
 };
 
+&speaker_amp_l {
+	irq-gpio = <&pio 20 GPIO_ACTIVE_HIGH>;
+	/delete-property/ spk-sw-gpio;
+};
+
+&speaker_amp_r {
+	irq-gpio = <&pio 25 GPIO_ACTIVE_HIGH>;
+	spk-sw-gpio = <&pio 160 GPIO_ACTIVE_HIGH>;
+};
+
+&ktd2687 {
+	status = "okay";
+};
+
+&spi3 {
+	status = "okay";
+	/delete-node/ fpc@0;
+
+	goodix-fp@0 {
+		compatible = "goodix,gf-spi";
+		reg = <0>;
+		spi-max-frequency = <1000000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&fp_pins_reset &fp_pins_eint>;
+		vdd-supply = <&mt6368_vfp>;
+		reset-gpios = <&pio 216 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&pio>;
+		interrupts = <136 IRQ_TYPE_EDGE_RISING>;
+	};
+};
+
 /* These devices are populated on Xaga variants. Keep their drivers and
  * pin configurations inactive on the Rubens board.
  */
-/delete-node/ &ktd2687;
 &xaga_cp_manager { status = "disabled"; };
 &sc8551_master { status = "disabled"; };
 &sc8551_slave { status = "disabled"; };
 &sc8561_master { status = "disabled"; };
 &sc8561_slave { status = "disabled"; };
 &i2c3 { /delete-node/ nfc@28; };
-&spi3 { status = "disabled"; /delete-node/ fpc@0; };

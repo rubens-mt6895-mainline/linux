@@ -10,7 +10,6 @@
  * consumers; LK leaves them off at handoff.
  */
 #include <linux/clk-provider.h>
-#include <linux/io.h>
 #include <linux/mod_devicetable.h>
 #include <linux/platform_device.h>
 
@@ -59,23 +58,8 @@ static const struct of_device_id of_match_clk_mt6895_mminfra[] = {
 };
 MODULE_DEVICE_TABLE(of, of_match_clk_mt6895_mminfra);
 
-static int mtk_mminfra_probe(struct platform_device *pdev)
-{
-	int ret = mtk_clk_simple_probe(pdev);
-	void __iomem *base = ioremap(0x1e800000, 0x1000);
-
-	dev_info(&pdev->dev, "XAGA-MMINFRA: probe ret=%d\n", ret);
-	if (base) {
-		dev_info(&pdev->dev,
-			"XAGA-MMINFRA: CG_CON0(0x100)=0x%x CG_CON1(0x110)=0x%x (0=ungated)\n",
-			readl(base + 0x100), readl(base + 0x110));
-		iounmap(base);
-	}
-	return ret;
-}
-
 static struct platform_driver clk_mt6895_mminfra_drv = {
-	.probe = mtk_mminfra_probe,
+	.probe = mtk_clk_simple_probe,
 	.remove = mtk_clk_simple_remove,
 	.driver = {
 		.name = "clk-mt6895-mminfra",

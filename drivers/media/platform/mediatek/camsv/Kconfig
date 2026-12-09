@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config VIDEO_MTK_CAMSV
+	tristate "MediaTek MT6895 CAMSV capture on Rubens"
+	depends on VIDEO_DEV && I2C && PROC_FS
+	depends on ARM64 && (ARCH_MEDIATEK || COMPILE_TEST)
+	depends on OF && IOMMU_DMA && CONTIG_ALLOC && PM && COMMON_CLK
+	select VIDEOBUF2_V4L2
+	select VIDEOBUF2_VMALLOC
+	help
+	  Capture YUYV video from the four camera modules of the Redmi K50
+	  (Rubens). A single CAMSV engine captures one CSI-2 input at a time.
+	  Sensor power, CSI receiver setup and the initial sensor register
+	  sequence are supplied by the board's userspace bring-up scripts.
+
+	  To build a module, choose M here. The module is called cam_cap.

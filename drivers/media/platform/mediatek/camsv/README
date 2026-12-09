@@ -1,0 +1,86 @@
+CAMSV capture on Redmi K50 (Rubens, MT6895)
+============================================
+
+The xiaomi,rubens-camsv platform driver registers one V4L2 capture node per
+camera. Read each node's sysfs name to identify it. Video numbers depend on
+the order other media devices register. The four nodes share CAMSV1 and
+SENINF mux 1 / CAM_MUX 3. A second simultaneous stream returns EBUSY.
+
+Sensor    Position    CSI port  SENINF  D-PHY_TOP    Lanes  Raw window
+IMX582    main        2         4       0x11c86000   4      up to 4000x3000
+IMX596    front       0         0       0x11c82000   4      2592x1952
+S5K4H7    ultrawide   1         2       0x11c92000   4      3264x2448
+GC02M1    macro       3         6       0x11c96000   1      1600x1200
+
+Build and board setup
+---------------------
+
+Enable CONFIG_VIDEO_MTK_CAMSV=m and load cam_cap. The board device tree must
+supply CAMSV1, SENINF and analog receiver register resources, the CAM_MAIN
+and ISP_MAIN power domains, the CAMSV/SENINF clocks, larb13 and the real IMGO
+IOMMU port. Device enumeration is passive. A stream or a register command
+takes runtime PM references before accessing hardware.
+
+The board's sensor bring-up sequence still supplies sensor rails, reset,
+MCLK, the initial sensor mode and D-PHY configuration. Prepare the desired
+sensor before capture. Stopping an auxiliary stream returns the route to the
+main camera. Sharing the capture path does not power the main sensor up.
+The main sensor and its DW9800V actuator are on Rubens I2C8. Exposure/gain
+register tables and lens writes belong to the IMX582. The other cameras use
+their board-provided register setup and fixed-focus lenses.
+
+  modprobe cam_cap
+  v4l2-ctl --list-devices
+  v4l2-ctl -d /dev/videoN --list-formats-ext
+  v4l2-ctl -d /dev/videoN --stream-mmap --stream-count=30
+
+Formats and controls
+--------------------
+
+Output is packed YUYV. Select full or 2x2-binned output with VIDIOC_S_FMT.
+VIDIOC_S_PARM selects the frame rate among tables with matching geometry.
+The six IMX582 tables are preview, normal_video, custom3, custom2, hs_video
+and custom5. They include 4000x3000, 4000x2256 and 1920x1080 readouts.
+Reported sensor periods describe the table; sustained output rate also
+depends on CPU conversion and buffer availability. Enumeration lists binned
+output first and retains full-resolution capture.
+
+Capture uses the platform DMA device and its 36-bit IMGO address mask.
+The primary cacheable buffer is allocated on demand with
+dma_alloc_noncoherent(). Extra pipeline slots use contiguous pages and
+dma_map_page(). The DMA API allocates IOVAs in the device's own domain.
+Worker bands synchronize their input rows before conversion. STREAMOFF
+stops both capture threads and all workers before releasing the extra slots.
+The primary buffer remains available for raw readback until driver removal.
+
+The default pipeline requests three slots. Memory pressure can reduce it to
+two slots or serial capture. pipe_slots, pipeline, conv_threads, sync_parallel
+and v4l2_bin configure capture and conversion. main_mirror, main_flip_v,
+out_mirror and out_flip_v select orientation. The main camera runs exposure,
+white-balance and focus control. Auxiliary nodes share their own colour
+defaults. V4L2 controls include output brightness, contrast and saturation.
+
+Legacy bring-up interface
+-------------------------
+
+The privileged /proc/camcap file accepts cfg, route, reroute, arm, probe,
+burst, stop, regs, stats, park, af, modes and mode commands. Use it while the
+V4L2 engine is idle. Lens commands also work while streaming.
+A register session keeps clocks active across separate writes. Write stop to
+release them. The V4L2 path takes over the reference on STREAMON.
+Read /proc/camcap_info for captured frame and timing counters.
+
+  echo 'mode custom2 1' > /proc/camcap
+  echo stop > /proc/camcap
+
+Porting older scripts from the 7.2 standalone module requires dropping
+camsv_base, seninf_base, dphy_base, map_iova, iommu_dev, use_dma_alloc and
+alias_try_memremap. Register resources and DMA mappings are owned by the
+platform device. The default is v4l2_enable=1 cam_nodes=4. Use cam_nodes=1
+to expose only the primary node. The default primary bus is 8. Set the
+format through V4L2 before allocating buffers. out_width, out_height and
+v4l2_bin are load-time parameters.
+
+The original sensor tables, hardware bring-up notes and board experiments
+are documented in the k50-camera project:
+https://github.com/rubens-mt6895-mainline/k50-camera

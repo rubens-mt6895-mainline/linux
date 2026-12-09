@@ -238,13 +238,15 @@ static const struct file_operations scpsys_ctl_fops = {
 	.release	= single_release,
 };
 
-static void scpsys_ctl_init(void)
+static void scpsys_ctl_init(struct scp *scp)
 {
+	scpsys_dbg_scp = scp;
+	scpsys_dbg_num = scp->pd_data.num_domains;
 	debugfs_create_file("ctl", 0644, debugfs_create_dir("scpsys", NULL),
 			    NULL, &scpsys_ctl_fops);
 }
 #else
-static void scpsys_ctl_init(void) {}
+static void scpsys_ctl_init(struct scp *scp) {}
 #endif
 
 static BLOCKING_NOTIFIER_HEAD(scpsys_notifier_list);
@@ -1484,8 +1486,9 @@ EXPORT_SYMBOL(init_scp);
 int mtk_register_power_domains(struct platform_device *pdev,
 				struct scp *scp, int num)
 {
-	struct genpd_onecell_data *pd_data;
-	int i, ret;
+	struct generic_pm_domain **domains = scp->pd_data.domains;
+	const struct scp_subdomain *sd;
+	int i, linked = 0, ret;
 
 	scpsys_init_flag = true;
 	for (i = 0; i < num; i++) {
@@ -1515,27 +1518,40 @@ int mtk_register_power_domains(struct platform_device *pdev,
 			   scpsys_domain_keep_on(scpd->data->name)))
 			genpd->flags |= GENPD_FLAG_ALWAYS_ON;
 
-		pm_genpd_init(genpd, NULL, !on);
+		ret = pm_genpd_init(genpd, NULL, !on);
+		if (ret)
+			goto remove_domains;
 	}
-
 	scpsys_init_flag = false;
 
-	scpsys_dbg_scp = scp;
-	scpsys_dbg_num = num;
-	scpsys_ctl_init();
-
-	/*
-	 * We are not allowed to fail here since there is no way to unregister
-	 * a power domain. Once registered above we have to keep the domains
-	 * valid.
+	/* A newly attached CAM clock may power on immediately. Its parent
+	 * islands must already be linked when the provider becomes visible.
 	 */
+	for (; linked < scp->num_subdomains; linked++) {
+		sd = &scp->subdomains[linked];
+		ret = pm_genpd_add_subdomain(domains[sd->origin],
+					     domains[sd->subdomain]);
+		if (ret)
+			goto remove_links;
+	}
 
-	pd_data = &scp->pd_data;
-
-	ret = of_genpd_add_provider_onecell(pdev->dev.of_node, pd_data);
+	ret = of_genpd_add_provider_onecell(pdev->dev.of_node, &scp->pd_data);
 	if (ret)
-		dev_err(&pdev->dev, "Failed to add OF provider: %d\n", ret);
+		goto remove_links;
 
-	return ret;
+	scpsys_ctl_init(scp);
+	return 0;
+
+remove_links:
+	while (linked) {
+		sd = &scp->subdomains[--linked];
+		pm_genpd_remove_subdomain(domains[sd->origin], domains[sd->subdomain]);
+	}
+remove_domains:
+	scpsys_init_flag = false;
+	while (i)
+		pm_genpd_remove(domains[--i]);
+	return dev_err_probe(&pdev->dev, ret, "cannot register power domain hierarchy\n");
 }
+
 EXPORT_SYMBOL(mtk_register_power_domains);

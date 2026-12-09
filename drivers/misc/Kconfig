@@ -587,6 +587,20 @@ source "drivers/misc/amd-sbi/Kconfig"
 source "drivers/misc/rp1/Kconfig"
 source "drivers/misc/issei/Kconfig"
 
+config GOODIX_FP
+	tristate "Goodix gf_spi fingerprint sensor SPI driver"
+	depends on SPI && REGULATOR && GPIOLIB
+	help
+	  Provide raw SPI transfers, power, reset and finger-detect events
+	  through /dev/goodix_fp for the Goodix sensor on the Redmi K50.
+
+config XIAOMI_SIMTRAY
+	tristate "Xiaomi SIM tray status"
+	depends on OF && GPIOLIB
+	help
+	  Expose the SIM tray detect GPIO level as a read-only status
+	  attribute on the platform device.
+
 config FPC1540
 	tristate "FPC1540/FPC15xx fingerprint sensor SPI driver"
 	depends on SPI
