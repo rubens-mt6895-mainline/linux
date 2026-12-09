@@ -38,6 +38,13 @@
 		pinctrl-0 = <&ir_tx_pins>;
 	};
 
+	utos {
+		compatible = "microtrust,utos";
+		microtrust,real-drv = <1>;
+		interrupts = <GIC_SPI 189 IRQ_TYPE_EDGE_RISING 0>;
+		memory-region = <&isee_shm>;
+	};
+
 	simtray {
 		compatible = "xiaomi,simtray-status";
 		status-gpios = <&pio 42 GPIO_ACTIVE_HIGH>;
@@ -293,20 +300,20 @@
 			reg = <0x1 0xbfffe000 0x0 0x2000>;
 			no-map;
 		};
-		mblock-22-security_tee_ree {
-			reg = <0x3 0x3f000000 0x0 0xc00000>;
+		isee_shm: mblock-22-security_tee_ree {
+			reg = <0x2 0x3f000000 0x0 0xc00000>;
 			no-map;
 		};
 		mblock-21-security_tee_log {
-			reg = <0x3 0x3fc00000 0x0 0x20000>;
+			reg = <0x2 0x3fc00000 0x0 0x20000>;
 			no-map;
 		};
 		mblock-14-me_cmdq_reserved {
-			reg = <0x3 0x3fe00000 0x0 0x100000>;
+			reg = <0x2 0x3fe00000 0x0 0x100000>;
 			no-map;
 		};
 		mblock-2-dramc-rk1 {
-			reg = <0x3 0x3fffe000 0x0 0x2000>;
+			reg = <0x2 0x3fffe000 0x0 0x2000>;
 			no-map;
 		};
 	};

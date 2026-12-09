@@ -889,10 +889,11 @@ u64 cpu_logical_map(unsigned int cpu)
 
 /*
  * The board DTB embedded at link time: rubens with CONFIG_XIAOMI_RUBENS, the
- * legacy xaga tree otherwise. The assembly wrapper keeps the selected DTB
- * in permanent read-only storage.
+ * legacy xaga tree otherwise. Both wrappers keep the DTB for the life of the kernel. Rubens
+ * adjusts its firmware reservations before the mapping becomes read-only.
  */
 #if IS_ENABLED(CONFIG_XIAOMI_RUBENS)
+#include "rubens-isee-memory.h"
 extern char _binary_arch_arm64_boot_dts_mediatek_mt6895_xiaomi_rubens_dtb_start[];
 extern char _binary_arch_arm64_boot_dts_mediatek_mt6895_xiaomi_rubens_dtb_end[];
 #define BOARD_DTB_LOG_TAG	"RUBENS"
@@ -1200,6 +1201,9 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 		pr_info("%s-DTB: overriding LK FDT with embedded %s (%d bytes)\n",
 			BOARD_DTB_LOG_TAG, BOARD_DTB_NAME,
 			(int)(BOARD_DTB_END - BOARD_DTB_START));
+#ifdef CONFIG_XIAOMI_RUBENS
+		rubens_fix_isee_reservations(BOARD_DTB_START);
+#endif
 		initial_boot_params = BOARD_DTB_START;
 		initial_boot_params_pa = __pa_symbol(BOARD_DTB_START);
 

@@ -92,9 +92,11 @@ endif
 # for cleaning
 subdir- += vdso vdso32
 
-obj-y += xaga-dtb.o
+board-wrapper := $(if $(CONFIG_XIAOMI_RUBENS),rubens-dtb,xaga-dtb)
+obj-y += $(board-wrapper).o
+obj-$(CONFIG_XIAOMI_RUBENS) += rubens-isee-memory.o
 # Build a private copy via the standard DTC rules, including DTS dependencies.
 # This also keeps parallel Image and dtbs builds from writing the same file.
 board-dtb := $(if $(CONFIG_XIAOMI_RUBENS),rubens-board,xaga-board).dtb
 targets += $(board-dtb)
-$(obj)/xaga-dtb.o: $(obj)/$(board-dtb)
+$(obj)/$(board-wrapper).o: $(obj)/$(board-dtb)
