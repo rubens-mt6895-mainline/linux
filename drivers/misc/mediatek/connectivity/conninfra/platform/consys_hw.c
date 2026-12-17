@@ -4,6 +4,7 @@
  */
 
 #include <linux/delay.h>
+#include <linux/errno.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/of_reserved_mem.h>
@@ -912,10 +913,19 @@ int consys_hw_init(struct conninfra_dev_cb *dev_cb)
 			if (__ratelimit(&_rs))
 				pr_info("g_hw_init_done = 0, retry = %d", retry);
 		}
-		if (atomic_read(&g_hw_init_done) == 0)
+		if (atomic_read(&g_hw_init_done) == 0) {
+			/*
+			 * rubens: 探测没完成时 consys_hw_ops 还是 NULL。原来这里
+			 * 只是 printk 完继续往下走，紧接着 consys_hw_get_ic_info()
+			 * 会读 consys_hw_ops->consys_plt_soc_chipid_get（偏移 0x78），
+			 * 空指针直接 Oops，整机重启循环。没探测到就到此为止。
+			 */
 			pr_warn("consys hw init timed out after %d retries; "
-				"continuing without WiFi firmware handshake\n",
+				"skipping the rest of consys_hw_init "
+				"(consys_hw_ops is still NULL)\n",
 				retry);
+			return -ETIMEDOUT;
+		}
 	}
 
 	conninfra_get_phy_addr(&emi_addr, &emi_size);
